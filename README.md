@@ -57,6 +57,8 @@
      ```
      Verify `curl -i https://<printed-url>/health` returns `200 OK`, then paste the **Worker URL** and **Bearer Token** into the **Remote Compute Backend** sidebar in Streamlit Cloud. *(Never commit tokens or live URLs. For a permanent zero-timeout URL, use free **[Tailscale Funnel](https://tailscale.com)** `tailscale funnel 8765` or a **Named Cloudflare Tunnel** — full guide in [`cloud_local_split/guide/README.md`](cloud_local_split/guide/README.md).)*
 
+<img width="2996" height="1702" alt="image" src="https://github.com/user-attachments/assets/3dc9585f-d1e3-4897-96ac-83ebce99be44" />
+
 <details>
 <summary><strong>💻 Quickstart B — Local Installation (macOS Apple Silicon &amp; Ubuntu Linux)</strong></summary>
 
