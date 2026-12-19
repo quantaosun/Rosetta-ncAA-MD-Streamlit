@@ -1,0 +1,26 @@
+# Portable Linux QM environment for the ncAA workflow.
+#
+#   conda env create -f environments/ncaa-qm-linux.yml
+#
+# Psi4 runs on CPU.  A GPU is not used by this workflow; the Colab/Ubuntu
+# advantage is a clean Linux build and more RAM/cores than a laptop.
+#
+# The python/psi4 pins below must move together. Psi4 >=1.10 requires
+# python <3.12 on conda-forge, and Psi4 >=1.10 / libint >=2.9 are the
+# builds whose shared libraries resolve correctly (`libint2.so.2`).
+# If Psi4 1.10.2 is not yet available for your platform, use
+# `python=3.11` + `psi4=1.9.1` + `libint>=2.9` instead; never relax psi4
+# to plain `psi4>=1.9` — the 1.9 (not 1.9.1) builds depend on
+# libint 2.7.3dev1, which lacks libint2.so.2 and breaks `import psi4`.
+# psi4_opt.py/psi4_esp.py use stable Psi4 Python APIs.
+name: ncaa-qm
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - psi4=1.10.2
+  - libint>=2.9
+  - rdkit
+  - numpy
+  - pandas
+  - matplotlib-base

@@ -1,0 +1,6 @@
+git
+curl
+ca-certificates
+libgl1
+libxrender1
+libxext6

@@ -1,0 +1,523 @@
+diff --git a/code/scripts/generate_params/5_resp.sh b/code/scripts/generate_params/5_resp.sh
+index f3b17fa..1c05d6e 100755
+--- a/code/scripts/generate_params/5_resp.sh
++++ b/code/scripts/generate_params/5_resp.sh
+@@ -3,8 +3,10 @@
+ # RESP (PyRESP) multi-conformer fitting pipeline
+ # In: GAMESS ESP; Out: GAFF2/AMBER charge/param files
+ 
+-# AMBER env
+-source /sb/apps/amber22/amber.sh
++# AMBER env (authors' cluster only; otherwise rely on the active environment)
++if [ -f /sb/apps/amber22/amber.sh ]; then
++  source /sb/apps/amber22/amber.sh
++fi
+ 
+ set -euo pipefail
+ 
+@@ -38,14 +40,10 @@ NET_CHARGE=""
+ BCL_DEFAULT="/net/vivaldi/vivaldi/ssd1/brownbp1/workspace/bpBrownLab/bcl/build/linux64_release/bin/bcl-apps-static.exe"
+ BCL="${BCL_DEFAULT}"
+ 
+-# Parse options (getopt)
+-if ! PARSED=$(getopt -o t:s:e:o:I:Q:B:N:P:c:h -- "$@"); then
+-  echo "Error: Failed to parse options. Ensure arguments are valid (quote -e glob if needed)." 1>&2
+-  usage
+-  exit 1
+-fi
+-eval set -- "$PARSED"
+-while true; do
++# Parse options. BSD getopt (default on macOS) cannot handle the GNU
++# `getopt -o ... --` form, so parse portably.
++EXTRA_ARGS=()
++while [ $# -gt 0 ]; do
+   case "$1" in
+     -t) TAG="$2"; shift 2 ;;
+     -s) START_SDF="$2"; shift 2 ;;
+@@ -58,14 +56,12 @@ while true; do
+     -P) PROB_THRESH="$2"; shift 2 ;;
+     -c) NET_CHARGE="$2"; shift 2 ;;
+     -h) usage; exit 0 ;;
+-    --) shift; break ;;
+-    *) break ;;
++    --) shift; EXTRA_ARGS+=( "$@" ); break ;;
++    -*) echo "Unknown option: $1" 1>&2; usage; exit 1 ;;
++    *) EXTRA_ARGS+=( "$1" ); shift ;;
+   esac
+ done
+ 
+-# Capture extra args
+-EXTRA_ARGS=( "$@" )
+-
+ if [ -z "$TAG" ] || [ -z "$START_SDF" ] || [ -z "$ESP_GLOB" ] || [ -z "$OUT_DIR" ]; then
+   echo "Error: -t, -s, -e, and -o are required" 1>&2
+   usage
+@@ -328,7 +324,9 @@ fi
+ 
+ # Stage 1: iqopt=2 (read qin)
+ echo "Modifying Stage 1 to use iqopt=2 to enable qin file reading..."
+-sed -i 's/iqopt = 1/iqopt = 2/' "$PYRESP_STAGE1"
++# BSD sed (macOS) requires a backup suffix with -i; use a temp file instead.
++sed 's/iqopt = 1/iqopt = 2/' "$PYRESP_STAGE1" > "$PYRESP_STAGE1.tmp" \
++  && mv "$PYRESP_STAGE1.tmp" "$PYRESP_STAGE1"
+ 
+ # Verify files exist
+ if [ ! -f "$PYRESP_STAGE1" ] || [ ! -f "$PYRESP_STAGE2" ]; then
+@@ -431,7 +429,7 @@ for stage_file in ["$PYRESP_STAGE1", "$PYRESP_STAGE2"]:
+         if re.match(r'^\s*\d+\.\d+\s*$', line.strip()):
+             # Found weight line
+             weight_line = line
+-        elif re.match(r'^\s*0\s+\d+\s*$', line.strip()):
++        elif re.match(r'^\s*-?\d+\s+\d+\s*$', line.strip()):
+             # Found charge/natoms line
+             natoms = int(line.strip().split()[1])
+             charge_natoms_line = line
+@@ -508,8 +506,10 @@ for stage_file in ["$PYRESP_STAGE1", "$PYRESP_STAGE2"]:
+                     if (atom_idx + 1) in cap_indices:
+                         # Freeze cap atoms in both stages
+                         constraint_val = -1
++                    elif "stage2" in stage_file.lower() and int(original_constraint) > 0 and int(original_constraint) not in cap_indices:
++                        # Preserve Stage-2 intra-molecular symmetry equivalence pointer
++                        constraint_val = int(original_constraint)
+                     else:
+-                        # NCAA atoms: Stage 1 and Stage 2 should both allow refinement
+                         constraint_val = 0
+                     
+                     # Format atom line: basic RESP uses 2 columns (element, constraint)
+@@ -535,10 +535,9 @@ for stage_file in ["$PYRESP_STAGE1", "$PYRESP_STAGE2"]:
+         # Number of centers in this equivalence group equals number of conformers
+         new_lines.append(f"    {nmol}\n")
+         # Build the list of (imol, iatom) pairs for this atom across all conformers
+-        pairs = []
+-        for imol in range(1, nmol + 1):
+-            pairs.append(f"{imol:4d}   {atom_idx:4d}")
+-        new_lines.append("    " + "    ".join(pairs) + "\n")
++        pairs = [f"{imol:4d}   {atom_idx:4d}" for imol in range(1, nmol + 1)]
++        for k in range(0, len(pairs), 8):
++            new_lines.append("    " + "    ".join(pairs[k:k + 8]) + "\n")
+     
+     # Terminate multi-conformer sections
+     new_lines.append("\n")
+@@ -980,12 +979,35 @@ else
+   cp "$AC_AMBER" "$AC_AMBER_NAMED"
+ fi
+ 
+-# Generate PREPIN with mainchain file
+-prepgen -i "$AC_GAFF2_NAMED" -o "$PREP_GAFF2" -rn "$TAG" -m "$MC_FILE" -seq n
++# Generate PREPIN with mainchain file.
++# AmberTools' prepgen crashes (SIGTRAP) on the long absolute paths used here;
++# run it from OUT_DIR with basenames.
++(
++  cd "$OUT_DIR"
++  prepgen -i "$(basename "$AC_GAFF2_NAMED")" -o "$(basename "$PREP_GAFF2")" \
++    -rn "$TAG" -m "$(basename "$MC_FILE")" -seq n
++)
+ parmchk2 -i "$PREP_GAFF2" -f prepi -o "$FRCM_GAFF2"
+ 
+-prepgen -i "$AC_AMBER_NAMED" -o "$PREP_AMBER" -rn "$TAG" -m "$MC_FILE" -seq n
+-parmchk2 -i "$PREP_AMBER" -f prepi -o "$FRCM_AMBER"
++(
++  cd "$OUT_DIR"
++  prepgen -i "$(basename "$AC_AMBER_NAMED")" -o "$(basename "$PREP_AMBER")" \
++    -rn "$TAG" -m "$(basename "$MC_FILE")" -seq n
++)
++PARM10_DAT=""
++if [ -n "${AMBERHOME:-}" ] && [ -f "${AMBERHOME}/dat/leap/parm/parm10.dat" ]; then
++  PARM10_DAT="${AMBERHOME}/dat/leap/parm/parm10.dat"
++else
++  _PCHK_DIR="$(dirname "$(command -v parmchk2)")"
++  if [ -f "${_PCHK_DIR}/../dat/leap/parm/parm10.dat" ]; then
++    PARM10_DAT="${_PCHK_DIR}/../dat/leap/parm/parm10.dat"
++  fi
++fi
++if [ -n "$PARM10_DAT" ]; then
++  parmchk2 -i "$PREP_AMBER" -f prepi -o "$FRCM_AMBER" -p "$PARM10_DAT"
++else
++  parmchk2 -i "$PREP_AMBER" -f prepi -o "$FRCM_AMBER"
++fi
+ 
+ echo "Generated dual typing: $PREP_GAFF2 / $FRCM_GAFF2 and $PREP_AMBER / $FRCM_AMBER"
+ echo "RESP charges: Stage 1: $CHG1, Stage 2: $CHG2"
+diff --git a/code/scripts/generate_params/ncaa_generate_prototype.py b/code/scripts/generate_params/ncaa_generate_prototype.py
+index 0b583d6..fc7ee77 100755
+--- a/code/scripts/generate_params/ncaa_generate_prototype.py
++++ b/code/scripts/generate_params/ncaa_generate_prototype.py
+@@ -38,112 +38,101 @@ class ChiralityHandler:
+     def __init__(self):
+         """Initialize chirality handler."""
+         pass
++
++    def _l_expected_cip(self, mol: Mol, backbone_info: Dict) -> str:
++        """Return the exact CIP label ('S' or 'R') corresponding to L-chirality.
++
++        Computes the permutation parity of RDKit _CIPRank for (N, C, R) relative
++        to the standard descending order N > C > R (which gives 'S' for L-AA).
++        Exact for all sidechains including Cys, SeCys, halo-Ala, etc.
++        """
++        Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
++        n_idx = backbone_info['n_idx']
++        c_idx = backbone_info['c_idx']
++        r_idx = backbone_info['r_idx']
++        try:
++            ranks = [
++                int(mol.GetAtomWithIdx(n_idx).GetProp('_CIPRank')),
++                int(mol.GetAtomWithIdx(c_idx).GetProp('_CIPRank')),
++                int(mol.GetAtomWithIdx(r_idx).GetProp('_CIPRank')),
++            ]
++            # Count inversions relative to descending order (standard L = S).
++            inv = sum(
++                1 for i in range(3) for j in range(i + 1, 3)
++                if ranks[i] < ranks[j]
++            )
++            return 'R' if (inv % 2 == 1) else 'S'
++        except Exception:
++            return 'R' if self._is_cysteine_like(mol, backbone_info) else 'S'
++
++    def _get_ca_cip(self, mol: Mol, ca_idx: int) -> Optional[str]:
++        Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
++        centers = dict(Chem.FindMolChiralCenters(mol, includeUnassigned=True, useLegacyImplementation=False))
++        cip = centers.get(ca_idx)
++        if cip in ('R', 'S'):
++            return cip
++        ca_atom = mol.GetAtomWithIdx(ca_idx)
++        if ca_atom.HasProp('_CIPCode'):
++            code = ca_atom.GetProp('_CIPCode')
++            if code in ('R', 'S'):
++                return code
++        return None
+     
+     def detect_alpha_chirality(self, mol: Mol, backbone_info: Dict) -> Optional[str]:
+-        """
+-        Detect chirality at the alpha carbon.
+-        
+-        Returns:
+-            'L', 'D', or None if no chirality detected
+-        """
++        """Detect L/D chirality at CA using CIP (atom-order invariant)."""
+         if mol is None or backbone_info is None:
+             return None
+-        
+         ca_idx = backbone_info['ca_idx']
+         ca_atom = mol.GetAtomWithIdx(ca_idx)
+-        
+-        # Check if alpha carbon has chirality assigned
+-        chiral_tag = ca_atom.GetChiralTag()
+-        
+-        if chiral_tag == ChiralType.CHI_UNSPECIFIED:
++        if ca_atom.GetChiralTag() == ChiralType.CHI_UNSPECIFIED:
+             logger.info("Alpha carbon chirality unspecified in input structure")
+             return None
+-        
+-        # Assign stereochemistry to ensure proper detection
+-        Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
+-        
+-        # Re-check after assignment
+-        chiral_tag = ca_atom.GetChiralTag()
+-        
+-        if chiral_tag == ChiralType.CHI_TETRAHEDRAL_CW:
+-            # R configuration - typically D-amino acid (except Cys)
+-            if self._is_cysteine_like(mol, backbone_info):
+-                return 'L'  # Cysteine exception
+-            else:
+-                return 'D'
+-        elif chiral_tag == ChiralType.CHI_TETRAHEDRAL_CCW:
+-            # S configuration - typically L-amino acid (except Cys)
+-            if self._is_cysteine_like(mol, backbone_info):
+-                return 'D'  # Cysteine exception
+-            else:
+-                return 'L'
+-        else:
+-            logger.warning(f"Unexpected chiral tag: {chiral_tag}")
++        cip = self._get_ca_cip(mol, ca_idx)
++        if cip not in ('R', 'S'):
++            logger.warning(f"Could not determine CIP label at CA (tag={ca_atom.GetChiralTag()})")
+             return None
++        l_cip = self._l_expected_cip(mol, backbone_info)
++        return 'L' if cip == l_cip else 'D'
+     
+     def assign_alpha_chirality(self, mol: Mol, backbone_info: Dict, target_chirality: str) -> Mol:
+-        """
+-        Assign desired chirality to the alpha carbon.
+-        
+-        Args:
+-            mol: RDKit molecule
+-            backbone_info: Backbone atom information
+-            target_chirality: 'L' or 'D'
+-        
+-        Returns:
+-            Modified molecule with assigned chirality
+-        """
++        """Assign desired L/D chirality to CA using CIP verification + InvertChirality."""
+         if mol is None or backbone_info is None:
+             return mol
+-        
+         if target_chirality not in ['L', 'D']:
+             logger.warning(f"Invalid chirality: {target_chirality}")
+             return mol
+         
+         ca_idx = backbone_info['ca_idx']
+         ca_atom = mol.GetAtomWithIdx(ca_idx)
+-        
+-        # Determine required chiral tag
+-        if target_chirality == 'L':
+-            if self._is_cysteine_like(mol, backbone_info):
+-                target_tag = ChiralType.CHI_TETRAHEDRAL_CW  # R for Cys
+-            else:
+-                target_tag = ChiralType.CHI_TETRAHEDRAL_CCW  # S for others
+-        else:  # D amino acid
+-            if self._is_cysteine_like(mol, backbone_info):
+-                target_tag = ChiralType.CHI_TETRAHEDRAL_CCW  # S for Cys
+-            else:
+-                target_tag = ChiralType.CHI_TETRAHEDRAL_CW   # R for others
+-        
+-        # Set the chirality
+-        ca_atom.SetChiralTag(target_tag)
+-        
+-        # Assign stereochemistry to the molecule
++        if ca_atom.GetChiralTag() == ChiralType.CHI_UNSPECIFIED:
++            ca_atom.SetChiralTag(ChiralType.CHI_TETRAHEDRAL_CCW)
+         Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
+-        
++
++        detected = self.detect_alpha_chirality(mol, backbone_info)
++        if detected != target_chirality:
++            ca_atom.InvertChirality()
++            Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
++            detected = self.detect_alpha_chirality(mol, backbone_info)
++        if detected != target_chirality:
++            raise ValueError(
++                f"Failed to assign {target_chirality}-chirality at CA (detected={detected})"
++            )
+         logger.info(f"Successfully assigned {target_chirality}-amino acid stereochemistry to alpha carbon")
+         return mol
+     
+     def _is_cysteine_like(self, mol: Mol, backbone_info: Dict) -> bool:
+-        """
+-        Check if the molecule is cysteine-like (has sulfur in side chain).
+-        Cysteine has opposite R/S to L/D relationship due to sulfur priority.
+-        """
++        """Fallback priority check for sulfur/selenium/halogen sidechains."""
+         ca_idx = backbone_info['ca_idx']
+         ca_atom = mol.GetAtomWithIdx(ca_idx)
+-        
+-        # Check if any neighbor of CA (except backbone) is sulfur or connected to sulfur
+         backbone_atoms = {backbone_info['n_idx'], backbone_info['c_idx']}
+-        
++        high_z = {'S', 'Se', 'F', 'Cl', 'Br', 'I', 'P'}
+         for neighbor in ca_atom.GetNeighbors():
+             if neighbor.GetIdx() not in backbone_atoms:
+-                if neighbor.GetSymbol() == 'S':
++                if neighbor.GetSymbol() in high_z:
+                     return True
+-                # Check one bond further for -CH2-SH type structures
+                 for second_neighbor in neighbor.GetNeighbors():
+-                    if second_neighbor.GetSymbol() == 'S':
++                    if second_neighbor.GetSymbol() in high_z:
+                         return True
+-        
+         return False
+     
+     def validate_chirality_consistency(self, mol: Mol, backbone_info: Dict, expected_chirality: str) -> bool:
+@@ -163,23 +152,23 @@ class ProtectingGroupRemover:
+     
+     # Common protecting groups as SMARTS patterns
+     PROTECTING_GROUPS = {
+-        'boc': '[CX4]([CX4])([CX4])[OX2][CX4](=[OX1])[NH1X3]',  # tert-butoxycarbonyl
++        'boc': '[CX4]([CH3])([CH3])([CH3])[OX2][CX3](=[OX1])[NH1X3]',  # tert-butoxycarbonyl
+         'fmoc': '[#7;X3]C(=O)OC[CH]1c2ccccc2c3ccccc13',  # 9-fluorenylmethoxycarbonyl
+-        'cbz': '[cH1]1[cH1][cH1][cH1][cH1][cH1]1[CH2X4][OX2][CX4](=[OX1])[NH1X3]',  # benzyloxycarbonyl
+-        'ace': '[CX4]([CX4H3])(=[OX1])[NH1X3]',  # acetyl
+-        'tf': '[CX4]([FX1])([FX1])([FX1])[CX4](=[OX1])[NH1X3]',  # trifluoroacetyl
+-        'bn': '[cH1]1[cH1][cH1][cH1][cH1][cH1]1[CH2X4][NH2X3]',  # benzyl (on amine)
+-        'me_ester': '[CX4H3][OX2][CX4](=[OX1])',  # methyl ester
+-        'et_ester': '[CX4H3][CX4H2][OX2][CX4](=[OX1])',  # ethyl ester
++        'cbz': '[cH1]1[cH1][cH1][cH1][cH1][c]1[CH2X4][OX2][CX3](=[OX1])[NH1X3]',  # benzyloxycarbonyl
++        'ace': '[CX3]([CX4H3])(=[OX1])[NH1X3]',  # acetyl
++        'tf': '[CX4]([FX1])([FX1])([FX1])[CX3](=[OX1])[NH1X3]',  # trifluoroacetyl
++        'bn': '[cH1]1[cH1][cH1][cH1][cH1][c]1[CH2X4][NH1X3,NH2X3]',  # benzyl (on amine)
++        'me_ester': '[CX4H3][OX2][CX3](=[OX1])',  # methyl ester
++        'et_ester': '[CX4H3][CX4H2][OX2][CX3](=[OX1])',  # ethyl ester
+         'tbdms': '[SiX4]([CX4])([CX4])[CX4]([CX4])([CX4])[CX4]',  # tert-butyldimethylsilyl
+-        'phth': '[cH1]1[cH1][cH1][cH1]2[cH1]1[CX4](=[OX1])[NH1X3][CX4]2=[OX1]',  # phthalimide
++        'phth': '[cH1]1[cH1][cH1][cH1]2[cH1]1[CX3](=[OX1])[NX3][CX3]2=[OX1]',  # phthalimide
+         'nme': '[CX3](=[OX1])[NH1][CX4H3]', # N-methylamide (for C-term NME cap)
+     }
+     
+     def __init__(self, protect_groups: Optional[List[str]] = None):
+-        """Initialize with specific protecting groups to remove."""
+-        if protect_groups is None:
+-            self.active_groups = list(self.PROTECTING_GROUPS.keys())
++        """Initialize with specific protecting groups to remove (default: none)."""
++        if not protect_groups:
++            self.active_groups = []
+         else:
+             self.active_groups = [g for g in protect_groups if g in self.PROTECTING_GROUPS]
+     
+@@ -196,12 +185,15 @@ class ProtectingGroupRemover:
+                 logger.warning(f"Invalid SMARTS pattern for {group_name}")
+                 continue
+                 
+-            matches = modified_mol.GetSubstructMatches(pattern)
+-            if matches:
++            for _ in range(10):
++                matches = modified_mol.GetSubstructMatches(pattern, uniquify=True)
++                if not matches:
++                    break
+                 logger.info(f"Found {len(matches)} {group_name} protecting group(s)")
+-                # Remove from end to beginning to maintain indices
+-                for match in reversed(matches):
+-                    self._remove_protecting_group(modified_mol, match, group_name)
++                before_n = modified_mol.GetNumAtoms()
++                self._remove_protecting_group(modified_mol, matches[0], group_name)
++                if modified_mol.GetNumAtoms() >= before_n:
++                    break
+         
+         return modified_mol.GetMol()
+     
+@@ -355,7 +347,7 @@ class BackboneIdentifier:
+     
+     # SMARTS patterns for different backbone types
+     BACKBONE_PATTERNS = {
+-        'canonical': '[NX3H2,NX3H1,NX3H0:1][CX4H1:2]([*:3])[CX3:4](=[OX1:5])[OH1,NH2,NH1:6]',
++        'canonical': '[NX3H2,NX3H1,NX3H0:1][CX4H1:2]([!#1:3])[CX3:4](=[OX1:5])[OH1,NH2,NH1:6]',
+         'peptoid': '[NX3:1]([CX4H3,*:7])[CX4H1:2]([*:3])[CX3:4](=[OX1:5])[OH1,NH2,NH1:6]',
+         # 'd_amino': '[NX3H2,NX3H1,NX3H0:1][CX4H1:2]([*:3])[CX3:4](=[OX1:5])[OH1,NH2,NH1:6]',  # Same as canonical but will check chirality
+     }
+@@ -1118,11 +1110,11 @@ class ConformerGenerator:
+             backbone_info['c_idx'],
+             backbone_info['o_idx']
+         ]
+-        # also freeze every H attached to N or CA so the plane stays flat
+-        for heavy in (backbone_info['n_idx'], backbone_info['ca_idx']):
+-            for nbr in mol.GetAtomWithIdx(heavy).GetNeighbors():
+-                if nbr.GetAtomicNum() == 1:
+-                    backbone_atoms.append(nbr.GetIdx())
++        # Constrain ONLY the heavy backbone frame. Freezing H atoms on N/CA
++        # over-constrains the tetrahedral CA and makes ETKDG fail with
++        # "Could not triangle bounds smooth molecule." Once N/CA/C/O are
++        # fixed, embedding regenerates the amide H in-plane and leaves CA-H
++        # free to point out of the N-CA-C plane.
+         
+         # 1) Build a coordinate map to fix the idealized backbone
+         coords_map = {}
+@@ -1137,11 +1129,19 @@ class ConformerGenerator:
+             mol.RemoveAllConformers()      # start from a clean slate
+ 
+         etkdg = AllChem.ETKDGv3()  # type: ignore
+-        etkdg.randomSeed   = 42
+-        etkdg.maxAttempts  = self.max_attempts
++        etkdg.randomSeed = 42
++        # RDKit <=2024 exposed maxAttempts/coordMap/useFixedEmbedding;
++        # 2025+ renamed them to maxIterations/SetCoordMap.
++        if hasattr(etkdg, "maxAttempts"):
++            etkdg.maxAttempts = self.max_attempts
++        elif hasattr(etkdg, "maxIterations"):
++            etkdg.maxIterations = self.max_attempts
+         if coords_map:
+-            etkdg.coordMap         = coords_map
+-            etkdg.useFixedEmbedding = True
++            if hasattr(etkdg, "SetCoordMap"):
++                etkdg.SetCoordMap(coords_map)
++            else:
++                etkdg.coordMap = coords_map
++                etkdg.useFixedEmbedding = True
+ 
+         conf_ids = AllChem.EmbedMultipleConfs(mol,  # type: ignore
+                                               numConfs=self.num_confs,
+@@ -1743,7 +1743,7 @@ class NCAProcessor:
+             if 'nme' not in pg_to_remove:
+                 pg_to_remove.append('nme')
+ 
+-        self.pg_remover = ProtectingGroupRemover(pg_to_remove if pg_to_remove else None)
++        self.pg_remover = ProtectingGroupRemover(pg_to_remove)
+         self.backbone_id = BackboneIdentifier(backbone_type)
+         self.backbone_idealizer = BackboneIdealizer()
+         self.conformer_gen = ConformerGenerator(num_conformers)
+@@ -1964,17 +1964,24 @@ class NCAProcessor:
+                 logger.warning("Could not find NCAA residue for parent selection")
+                 return 'ALA'  # Default fallback
+             
+-            # Get sidechain atoms (non-backbone)
++            # Get sidechain atoms (exclude backbone heavy atoms and their attached Hs)
+             backbone_atoms = {backbone_info['n_idx'], backbone_info['ca_idx'], 
+                             backbone_info['c_idx'], backbone_info['o_idx']}
+-            sidechain_atoms = [idx for idx in ncaa_indices if idx not in backbone_atoms]
+-            
+-            if not sidechain_atoms:
++            for bidx in list(backbone_atoms):
++                for nbr in mol.GetAtomWithIdx(bidx).GetNeighbors():
++                    if nbr.GetAtomicNum() == 1:
++                        backbone_atoms.add(nbr.GetIdx())
++            sidechain_set = {idx for idx in ncaa_indices if idx not in backbone_atoms}
++            sidechain_bonds = [
++                b.GetIdx() for b in mol.GetBonds()
++                if b.GetBeginAtomIdx() in sidechain_set and b.GetEndAtomIdx() in sidechain_set
++            ]
++            if not sidechain_set:
+                 logger.info("No sidechain atoms found, using ALA as parent")
+                 return 'ALA'
+             
+-            # Create sidechain molecule for comparison
+-            sidechain_mol = Chem.PathToSubmol(mol, sidechain_atoms)
++            # Create sidechain molecule using bond indices (PathToSubmol takes bond indices)
++            sidechain_mol = Chem.PathToSubmol(mol, sidechain_bonds) if sidechain_bonds else None
+             if sidechain_mol is not None:
+                 Chem.SanitizeMol(sidechain_mol)
+             
+@@ -2189,8 +2196,9 @@ class NCAProcessor:
+                         pos = conf.GetAtomPosition(atom_idx)
+                         atom_name = atom_names.get(atom_idx, f"{atom.GetSymbol()}{atom_idx+1}")
+                         
+-                        f.write(f"ATOM  {atom_serial:5d}  {atom_name:<4s}{res_name_pdb:>3s} A{res_id:4d}    "
+-                               f"{pos.x:8.3f}{pos.y:8.3f}{pos.z:8.3f}  1.00 20.00           {atom.GetSymbol():>2s}\n")
++                        pdb_name = atom_name if len(atom_name) == 4 else f" {atom_name:<3s}"
++                        f.write(f"ATOM  {atom_serial:5d} {pdb_name:4s} {res_name_pdb:>3s} A{res_id:4d}    "
++                               f"{pos.x:8.3f}{pos.y:8.3f}{pos.z:8.3f}  1.00 20.00          {atom.GetSymbol():>2s}\n")
+                         atom_serial += 1
+                     
+                     if self.include_ter and res_id < len(residue_info):
+@@ -2203,8 +2211,9 @@ class NCAProcessor:
+                     atom_name = atom_names.get(i, f"{atom.GetSymbol()}{i+1}")
+                     
+                     # Format PDB ATOM line
+-                    f.write(f"ATOM  {i+1:5d}  {atom_name:<4s}{res_name:>3s} A   1    "
+-                           f"{pos.x:8.3f}{pos.y:8.3f}{pos.z:8.3f}  1.00 20.00           {atom.GetSymbol():>2s}\n")
++                    pdb_name = atom_name if len(atom_name) == 4 else f" {atom_name:<3s}"
++                    f.write(f"ATOM  {i+1:5d} {pdb_name:4s} {res_name:>3s} A   1    "
++                           f"{pos.x:8.3f}{pos.y:8.3f}{pos.z:8.3f}  1.00 20.00          {atom.GetSymbol():>2s}\n")
+             
+             f.write("END\n")
+     
+@@ -2962,16 +2971,25 @@ class NCAProcessor:
+                     break
+             
+             if ncaa_indices:
+-                # Create sidechain-only molecule for ring analysis
++                # Create sidechain-only molecule for ring analysis (bond indices!)
+                 backbone_atoms = {backbone_info['n_idx'], backbone_info['ca_idx'], 
+                                 backbone_info['c_idx'], backbone_info['o_idx']}
+-                sidechain_atoms = [idx for idx in ncaa_indices if idx not in backbone_atoms]
+-                
+-                if sidechain_atoms:
+-                    sidechain_mol = Chem.PathToSubmol(mol, sidechain_atoms)
+-                    # Sanitize the submolecule to initialize ring information
++                for bidx in list(backbone_atoms):
++                    for nbr in mol.GetAtomWithIdx(bidx).GetNeighbors():
++                        if nbr.GetAtomicNum() == 1:
++                            backbone_atoms.add(nbr.GetIdx())
++                sidechain_set = {idx for idx in ncaa_indices if idx not in backbone_atoms}
++                sidechain_bonds = [
++                    b.GetIdx() for b in mol.GetBonds()
++                    if b.GetBeginAtomIdx() in sidechain_set and b.GetEndAtomIdx() in sidechain_set
++                ]
++                if sidechain_bonds:
++                    sidechain_mol = Chem.PathToSubmol(mol, sidechain_bonds)
+                     if sidechain_mol is not None:
+-                        Chem.SanitizeMol(sidechain_mol)
++                        try:
++                            Chem.SanitizeMol(sidechain_mol)
++                        except Exception:
++                            Chem.SanitizeMol(sidechain_mol, sanitizeOps=Chem.SanitizeFlags.SANITIZE_ALL ^ Chem.SanitizeFlags.SANITIZE_KEKULIZE)
+         except Exception as e:
+             logger.warning(f"Could not extract sidechain for ring analysis: {e}")
+             sidechain_mol = None

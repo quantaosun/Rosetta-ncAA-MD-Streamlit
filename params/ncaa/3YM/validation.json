@@ -1,0 +1,35 @@
+{
+  "name": "3YM",
+  "checks": {
+    "params": {
+      "path": "$HOME/ncaa_work/3YM/prototype/3YM.params",
+      "exists": true,
+      "bytes": 3093
+    },
+    "amber_prepin": {
+      "path": "$HOME/ncaa_work/3YM/resp/3YM_amber.prepin",
+      "exists": true,
+      "bytes": 2351
+    },
+    "gaff2_frcmod": {
+      "path": "$HOME/ncaa_work/3YM/resp/3YM_gaff2.frcmod",
+      "exists": true,
+      "bytes": 1197
+    },
+    "amber_frcmod": {
+      "path": "$HOME/ncaa_work/3YM/resp/3YM_amber.frcmod",
+      "exists": true,
+      "bytes": 6921
+    }
+  },
+  "params_natoms": 25,
+  "params_nchis": 4,
+  "params_duplicate_names": [],
+  "prepin_charge_sum": -2e-06,
+  "prepin_charge_ok": true,
+  "params_vs_prepin_max_dq": 0.000487,
+  "params_charges_match_prepin": true,
+  "rosetta_loads": true,
+  "rosetta_natoms": 25,
+  "rosetta_nchi": 4
+}

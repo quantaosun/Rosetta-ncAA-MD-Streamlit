@@ -1,0 +1,31 @@
+MIT License
+
+Copyright (c) 2026 quantaosun
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+Third-Party Software Notice:
+This MIT License applies solely to the original scripts, Streamlit UI,
+notebooks, and documentation authored in this repository. External scientific
+engines (including PyRosetta / Rosetta, Psi4, AmberTools, OpenMM, RDKit,
+Open Babel, EPAM Ketcher, and 3Dmol.js) are NOT redistributed here and remain
+subject to their respective upstream licenses. In particular, Rosetta and
+PyRosetta require an academic/non-profit or commercial license from the
+University of Washington CoMotion / Rosetta Commons.

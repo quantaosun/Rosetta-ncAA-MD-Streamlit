@@ -1,0 +1,36 @@
+# Portable Linux environment for the ncAA workflow (AmberTools + analysis).
+#
+#   conda env create -f environments/rosetta-linux.yml
+#
+# This is intentionally a clean, unpinned spec.  The macOS export in
+# environment.yml contains platform-specific build strings and a PyRosetta
+# channel that is not available on Linux or Binder.  PyRosetta is optional:
+# only the `validate` stage uses it, and that stage degrades gracefully when
+# the import fails.  Install it separately from the Rosetta Commons channel if
+# you have a license:
+#
+#   conda install -n rosetta -c https://conda.rosettacommons.org pyrosetta
+#
+# The `prototype` stage also needs a Rosetta source tree (ROSETTA_SRC); Rosetta
+# itself is licensed and is not redistributed here.
+# If AmberTools 26 is not yet available for your platform, relax this to
+# `ambertools>=24`; the scripts use only stable antechamber/parmchk2/prepgen/
+# tleap/PyRESP interfaces.
+name: rosetta
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - ambertools=26
+  - rdkit
+  - openbabel
+  - numpy
+  - pandas
+  - scipy
+  - matplotlib-base
+  - parmed
+  - openmm
+  - py3dmol
+  - jupyterlab
+  - ipykernel
+  - pip

@@ -1,0 +1,31 @@
+# OS & Editor junk
+.DS_Store
+Thumbs.db
+~$*
+*.swp
+.vscode/
+.idea/
+
+# Python & Jupyter
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ipynb_checkpoints/
+*.egg-info/
+
+# Credentials, secrets, and local tunnel state (NEVER commit!)
+.env
+.env.*
+.streamlit/secrets.toml
+*token*
+!*token*.py
+!*token*.md
+
+# Runtime work dirs & logs
+logs/
+*.log
+leap.log
+_remote_jobs/
+ncaa_work/
+tmp/

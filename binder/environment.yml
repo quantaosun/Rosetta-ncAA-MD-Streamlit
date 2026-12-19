@@ -1,0 +1,27 @@
+# Binder / repo2docker environment.
+#
+# This is a deliberately lean environment for opening the notebooks, inspecting
+# the published `params/ncaa/3YM/` artifacts, and running RDKit/analysis cells.
+# Binder's default build has ~2 GB RAM and one core, which is not enough for
+# Psi4 ESP jobs or a full AmberTools + Psi4 solve.  For a full workflow use:
+#
+#   * scripts/ncaa/install_ubuntu.sh on an Ubuntu machine, or
+#   * notebooks/ncaa_parameterization_colab.ipynb on Colab.
+#
+# If you control a larger repo2docker deployment, replace this file with
+# `environments/rosetta-linux.yml` plus `environments/ncaa-qm-linux.yml`
+# merged into one environment (or add a second env in postBuild).
+name: ncaa-binder
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - rdkit
+  - openbabel
+  - numpy
+  - pandas
+  - scipy
+  - matplotlib-base
+  - py3dmol
+  - jupyterlab
+  - ipykernel

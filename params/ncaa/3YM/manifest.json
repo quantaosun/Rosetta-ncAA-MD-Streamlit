@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "name": "3YM",
+  "created": "2026-12-01T18:40:45",
+  "paper": {
+    "citation": "Wijesiri & Brown, Methods Enzymol. 2025;723:167-194",
+    "doi": "10.1016/bs.mie.2025.09.020",
+    "repo": "https://github.com/bpBrownLab/ncaa_workflow"
+  },
+  "config": {
+    "name": "3YM",
+    "input": "$HOME/rosetta/work/ncaa/ncaa_workflow/code/examples/inputs/3YM-Fmoc.smiles",
+    "workdir": "$HOME/ncaa_work/3YM",
+    "paper_repo": "$HOME/rosetta/work/ncaa/ncaa_workflow",
+    "rosetta_source": "$HOME/rosetta/src/source",
+    "charge": 0,
+    "mult": 1,
+    "chirality": "L",
+    "protecting_groups": [
+      "fmoc"
+    ],
+    "remove_existing_caps": false,
+    "parent_aa": "TYR",
+    "use_parent_rotamers": true,
+    "n_confs": 10,
+    "n_resp": 5,
+    "threads": 2,
+    "memory": "3 GB",
+    "jobs": 2,
+    "opt_basis": "3-21G",
+    "esp_basis": "6-31G*",
+    "maxiter": 200,
+    "qm_env": "ncaa-qm",
+    "qm_python": null,
+    "fast_pyresp": true,
+    "sync_params_charges": true,
+    "publish_dir": "<REPO_ROOT>/params/ncaa/3YM",
+    "force": false,
+    "dry_run": false
+  },
+  "software": {
+    "python": "3.12.16",
+    "rdkit": "2026.09.3",
+    "numpy": "2.3.5",
+    "psi4_python": "/opt/homebrew/Caskroom/miniforge/base/envs/ncaa-qm/bin/python"
+  },
+  "files": {
+    "3YM.params": {
+      "sha256": "b92bbdaa2e284ffa45975456da81e997aec183a85d4d489e2d8c46b8803968de",
+      "bytes": 3093
+    },
+    "3YM.pdb": {
+      "sha256": "d6187e7d9699f41b8e3de805aa8ccdd9bd255676cd384afa2274f411440f45da",
+      "bytes": 3077
+    },
+    "3YM.sdf": {
+      "sha256": "bfe30b5c10bb4881ee726d683eeec9b468984ec47c29ea3376ba27850b3997ac",
+      "bytes": 3858
+    },
+    "3YM_amber.frcmod": {
+      "sha256": "5c2bb42b4ad8c35f48a005901be471eaebc6304a4b19ccd02cd7898879a5b224",
+      "bytes": 6921
+    },
+    "3YM_amber.mc": {
+      "sha256": "ce5377aee1cb6da6a7d7e7a1ab6c73f7a224ac4840ee72e115bc4c37d8bb7da9",
+      "bytes": 258
+    },
+    "3YM_amber.prepin": {
+      "sha256": "bde3f5e52fe552884d1ae1532fab98311429b17672018fe7d4358fd3cbb8fc64",
+      "bytes": 2351
+    },
+    "3YM_atom_mapping.csv": {
+      "sha256": "a0dc8ce858173833be5cc1c7867635cd85b459f2e9661387c728c8cfedb57fbd",
+      "bytes": 418
+    },
+    "3YM_cap.qin": {
+      "sha256": "8b57779c9b6b7e4ce954e33f6b2ba11c8fb09a73d63f3f5e441fffd888184a6b",
+      "bytes": 412
+    },
+    "3YM_cap_indices.txt": {
+      "sha256": "80066356d98bd64a3ea4ec0f80f1e2270198d7a37a918324b1682dd00e3d6358",
+      "bytes": 114
+    },
+    "3YM_combined.weights": {
+      "sha256": "76188522f6ed8d58c24aa9c904b8c221fdf869e02536d67ffce4babb8de747ff",
+      "bytes": 125
+    },
+    "3YM_gaff2.frcmod": {
+      "sha256": "6690d473ff6b6bd2b72148c7e57a2c13408e69db4ce35b4b76f45313516dd971",
+      "bytes": 1197
+    },
+    "3YM_gaff2.prepin": {
+      "sha256": "fd68711fb40ae3bf031c3074ac302c1262adafa2a8ddf4c7413585f54e0c1f17",
+      "bytes": 2351
+    },
+    "3YM_rosetta_instructions.txt": {
+      "sha256": "ff29e0651130074e7383623a717bb47a6df23e87b207fd0f82499634008cd6b2",
+      "bytes": 306
+    },
+    "README.md": {
+      "sha256": "eaa550207445460150272a234b45cd8706ef1cbeb0e9679a4c04e01e470ebaad",
+      "bytes": 1650
+    },
+    "conformer_summary.csv": {
+      "sha256": "28cc501688619315d6c08a193f3b6fbc2669bcbcd7422de3c75c9ceb59480946",
+      "bytes": 467
+    },
+    "manifest.json": {
+      "sha256": "d0cd3df4ee6312fdc6cf77bb506b278700588760cbd98871b66b7ef11c1a14b9",
+      "bytes": 3849
+    },
+    "rhf_energies.png": {
+      "sha256": "c9ae0ce6967d785b03db41b8042c447542146fd85e61751366292107e15dfb1f",
+      "bytes": 102414
+    },
+    "validation.json": {
+      "sha256": "30c351011358ec5d7e3880af851913b031323bd09e226a593e737349a8e87fa2",
+      "bytes": 869
+    }
+  }
+}

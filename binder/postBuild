@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# repo2docker postBuild: make the paper scripts available for inspection.
+# Failure here must not break the Binder image; the published 3YM artifacts
+# in params/ncaa/3YM/ are enough for the Binder demo notebook.
+set -u
+
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+NCAA_WORKFLOW="${REPO_ROOT}/external/ncaa_workflow"
+PAPER_COMMIT="d9c84e4"
+PATCH="${REPO_ROOT}/scripts/ncaa/patches/ncaa_workflow-macos.patch"
+
+if [ ! -d "${NCAA_WORKFLOW}/.git" ]; then
+  git clone --depth 1 https://github.com/bpBrownLab/ncaa_workflow.git "${NCAA_WORKFLOW}" \
+    || { echo "postBuild: paper clone failed; Binder demo will use published artifacts only"; exit 0; }
+fi
+
+# Fetch the tested commit; a shallow clone may not contain it.
+git -C "${NCAA_WORKFLOW}" fetch --depth 1 origin "${PAPER_COMMIT}" 2>/dev/null || true
+git -C "${NCAA_WORKFLOW}" checkout "${PAPER_COMMIT}" 2>/dev/null \
+  || echo "postBuild: could not check out ${PAPER_COMMIT}; using current HEAD"
+
+if [ -f "${PATCH}" ]; then
+  if git -C "${NCAA_WORKFLOW}" apply --reverse --check "${PATCH}" 2>/dev/null; then
+    echo "postBuild: portability patch already applied"
+  elif git -C "${NCAA_WORKFLOW}" apply --check "${PATCH}" 2>/dev/null; then
+    git -C "${NCAA_WORKFLOW}" apply "${PATCH}" \
+      && echo "postBuild: applied portability patch"
+  else
+    echo "postBuild: patch not applicable; leaving paper checkout unpatched"
+  fi
+fi
+
+# Install the notebook kernelspec so JupyterLab shows the repo.
+python -m ipykernel install --user --name ncaa-binder --display-name "Python (ncaa-binder)" \
+  2>/dev/null || true
+
+echo "postBuild: done"

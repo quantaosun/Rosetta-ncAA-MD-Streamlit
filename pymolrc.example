@@ -1,0 +1,14 @@
+# PyRosetta <-> PyMOL link (http://www.pyrosetta.org/documentation/pymol_mover-tutorial)
+#
+# Copy to ~/.pymolrc, replacing <ENV> with the conda environment prefix.
+# PyMOL runs this file on every start, so the link is up before any
+# PyMOLMover().apply(pose) call.
+#
+#   PREFIX=$(conda info --base)/envs/rosetta
+#   sed "s|<ENV>|$PREFIX|" pymolrc.example >> ~/.pymolrc
+#
+# Expected message in PyMOL's console:
+#   PyMOL <--> PyRosetta link started!
+#   at 127.0.0.1 port 65000
+
+run <ENV>/lib/python3.12/site-packages/pyrosetta/PyMOLRosettaServer.py

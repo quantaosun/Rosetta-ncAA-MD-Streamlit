@@ -1,0 +1,6 @@
+Filename,Energy_Hartree,Energy_kcal_mol,Relative_Energy_kcal_mol,Boltzmann_Probability,Rank
+qm/confs/conf0008.opt.esp.dat,-911.13651957,-571746.3663,0.0000,0.230853,1
+qm/confs/conf0006.opt.esp.dat,-911.13651698,-571746.3646,0.0016,0.230221,2
+qm/confs/conf0005.opt.esp.dat,-911.13651598,-571746.3640,0.0022,0.229978,3
+qm/confs/conf0001.opt.esp.dat,-911.13614039,-571746.1283,0.2379,0.154553,4
+qm/confs/conf0002.opt.esp.dat,-911.13613943,-571746.1277,0.2385,0.154395,5
