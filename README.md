@@ -10,13 +10,14 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12" />
-  <img src="https://img.shields.io/badge/UI-Streamlit-FF4B4B?logo=streamlit&logoColor=white" alt="Streamlit" />
-  <img src="https://img.shields.io/badge/Structure-PyRosetta-86198F" alt="PyRosetta" />
-  <img src="https://img.shields.io/badge/QM-Psi4-BE185D" alt="Psi4" />
-  <img src="https://img.shields.io/badge/Force%20Field-AmberTools%20ff14SB%2BGAFF2-7E22CE" alt="AmberTools" />
-  <img src="https://img.shields.io/badge/MD-OpenMM%20TIP3P-1D4ED8" alt="OpenMM" />
-  <img src="https://img.shields.io/badge/Cheminformatics-RDKit%20%2B%20Ketcher-0F766E" alt="RDKit + Ketcher" />
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12" /></a>
+  <a href="https://streamlit.io/"><img src="https://img.shields.io/badge/UI-Streamlit-FF4B4B?logo=streamlit&logoColor=white" alt="Streamlit" /></a>
+  <a href="https://www.pyrosetta.org/"><img src="https://img.shields.io/badge/Structure-PyRosetta-86198F" alt="PyRosetta" /></a>
+  <a href="https://psicode.org/"><img src="https://img.shields.io/badge/QM-Psi4-BE185D" alt="Psi4" /></a>
+  <a href="https://ambermd.org/AmberTools.php"><img src="https://img.shields.io/badge/Force%20Field-AmberTools%20ff14SB%2BGAFF2-7E22CE" alt="AmberTools" /></a>
+  <a href="https://openmm.org/"><img src="https://img.shields.io/badge/MD-OpenMM%20TIP3P-1D4ED8" alt="OpenMM" /></a>
+  <a href="https://www.rdkit.org/"><img src="https://img.shields.io/badge/Cheminformatics-RDKit-0F766E" alt="RDKit" /></a>
+  <a href="https://lifescience.opensource.epam.com/ketcher/"><img src="https://img.shields.io/badge/2D%20Sketcher-EPAM%20Ketcher-0D9488" alt="EPAM Ketcher" /></a>
 </p>
 
 ---
@@ -36,10 +37,10 @@
 
 ## Design Philosophy: Hybrid `ff14SB + GAFF2` + One-Time QM/RESP
 
-> **Why Not Run All-GAFF Small-Molecule MD on Cyclic Peptides?**
-> Running molecular dynamics on a macrocyclic peptide with a generic small-molecule force field (all-GAFF / GAFF2) is both inaccurate for protein/peptide backbones ($\phi$/$\psi$ Ramachandran torsions, amide planarity, secondary-structure propensities, and protein–peptide interface electrostatics) and unnecessarily expensive to parameterize as a single monolithic ligand.
+> **Why Hybrid `ff14SB + GAFF2` + Modular QM/RESP Instead of Treating the Whole Macrocycle as One GAFF Ligand?**
+> Parameterizing an entire cyclic peptide as a single monolithic small molecule with `GAFF`/`GAFF2` gives up the peptide-specific backbone (`φ/ψ`) and side-chain (`χ`) torsional calibration of macromolecular force fields like AMBER **`ff14SB`**. It also forces a tradeoff on electrostatics: fast **AM1-BCC** charges are conformation-dependent on flexible macrocycles and less consistent with `ff14SB`'s HF/6-31G* RESP + `TIP3P` receptor electrostatics, while whole-macrocycle *ab initio* **QM/RESP** on 120–180 atoms is computationally prohibitive, prone to buried-atom ill-conditioning, and must be redone from scratch whenever a single residue is mutated.
 >
-> Instead, **Rosetta-ncAA-MD-Streamlit** follows the hybrid parameterization philosophy of *Wijesiri & Brown (2025)*: canonical L/D amino acids and the target receptor protein remain on validated macromolecular force fields (Rosetta `ref2015` + AMBER **`ff14SB`**), while only the **non-canonical amino acids (ncAAs)** and **non-α backbone linkers** are capped (`Ace-X-NMe`), subjected to a **one-time multi-conformer Psi4 QM + PyRESP** parameterization, and patched cleanly with **100% atom-name and charge parity** into both **PyRosetta** (`.params` + `PDB_ROTAMERS`) and **AMBER/OpenMM** (`_amber.prepin` + `_amber.frcmod` + `ff14SB + GAFF2` + explicit `TIP3P` water).
+> Instead, **Rosetta-ncAA-MD-Streamlit** follows the modular hybrid strategy of *Wijesiri & Brown (2025)*: keep canonical L/D amino acids and the target receptor protein on validated protein force fields (Rosetta `ref2015` + AMBER **`ff14SB`**), and run capped `Ace–X–NMe` multi-conformer **Psi4 QM + PyRESP** **once per novel ncAA or non-α backbone linker** — producing reusable, 100% atom- and charge-matched parameters for both **PyRosetta** (`.params` + `PDB_ROTAMERS`) and **AMBER/OpenMM** (`_amber.prepin` + `_amber.frcmod` + `ff14SB + GAFF2` + explicit `TIP3P` water).
 
 ### Non-Negotiable Structure Integrity Rule
 
