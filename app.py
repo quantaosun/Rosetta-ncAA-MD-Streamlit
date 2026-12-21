@@ -2878,14 +2878,16 @@ if page == "1️⃣ Step 1 · Parameterize ncAA":
             st.session_state["wb-pep-smi"] = def_psmi
         st.session_state.setdefault("wb-pep-smi", _mem_get("step1_pep_smiles", def_psmi))
         st.caption(p_desc)
-        pep_smi_in = st.text_area(
-            "Whole Linear or Cyclic Peptide SMILES",
-            height=80,
-            placeholder="Paste full cyclic or linear peptide SMILES here...",
+        c_smi_in, c_smi_btn = st.columns([5.2, 1.0], vertical_alignment="bottom")
+        pep_smi_in = c_smi_in.text_input(
+            "Whole Linear or Cyclic Peptide SMILES (press Enter to parse)",
+            placeholder="Paste full cyclic or linear peptide SMILES and press Enter...",
             key="wb-pep-smi",
         )
-        _mem_set("step1_pep_smiles", pep_smi_in)
-        sel_novel = _render_whole_peptide_decomposer(pep_smi_in, key_prefix="pep-smi")
+        c_smi_btn.button("Parse", use_container_width=True, key="btn-parse-pep-smi")
+        pep_smi_clean = (pep_smi_in or "").replace("\r", "").replace("\n", "").strip()
+        _mem_set("step1_pep_smiles", pep_smi_clean)
+        sel_novel = _render_whole_peptide_decomposer(pep_smi_clean, key_prefix="pep-smi")
         if sel_novel is not None:
             c_n1, c_n2 = st.columns([1.3, 1.0])
             with c_n1:
