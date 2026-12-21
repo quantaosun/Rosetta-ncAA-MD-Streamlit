@@ -2636,11 +2636,7 @@ with st.sidebar:
     LOCAL_RUNTIME = detect_runtime(custom_compute_py, qm_env_name)
 
     with st.expander("🌐 Remote Compute Backend (Split Mode)", expanded=not LOCAL_RUNTIME["full_local"]):
-        st.caption(
-            "Connect Streamlit Cloud to your Mac/Ubuntu via two terminals "
-            "(`compute_server.py` + `ssh -p 443 -R0:127.0.0.1:8765 a.pinggy.io`). "
-            "See `cloud_local_split/guide/README.md` for full setup & troubleshooting."
-        )
+        st.caption("Connect a local worker (`cloud_local_split/`).")
         default_url = st.session_state.get("remote_url") or _get_secret_or_env("NCAA_BACKEND_URL")
         default_tok = st.session_state.get("remote_token") or _get_secret_or_env("NCAA_BACKEND_TOKEN")
         remote_url = st.text_input(
@@ -2765,9 +2761,9 @@ if page == "1️⃣ Step 1 · Parameterize ncAA":
     st.markdown(
         """
         <div class="hero">
-          <div class="eyebrow">Step 1 of 5 · QM + Multi-Conformer RESP</div>
+          <div class="eyebrow">Step 1 of 5</div>
           <h1>1. Parameterize ncAA</h1>
-          <p>Generate validated Rosetta (<code>.params</code>) and AMBER <code>ff14SB/GAFF2</code> (<code>.prepin</code>, <code>.frcmod</code>) files from capped <b>Ace–ncAA–NMe</b> QM + PyRESP, or load an existing ncAA below.</p>
+          <p>Build Rosetta <code>.params</code> and AMBER <code>ff14SB/GAFF2</code> files via capped QM + RESP.</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -2836,13 +2832,7 @@ if page == "1️⃣ Step 1 · Parameterize ncAA":
         )
 
     # --- Section 1: Molecule Input & Live Preflight ---
-    st.caption(
-        "**Capping & RESP convention (Wijesiri & Brown 2025):** Supply a **whole cyclic/linear peptide SMILES**, "
-        "**draw a structure in the 2D Ketcher sketcher**, or enter a **single free/protected α-amino acid**. "
-        "For every novel ncAA, the pipeline automatically **adds Acetyl (ACE) + N-Methylamide (NME) caps**, "
-        "runs MM, conformers, Psi4 QM, and multi-conformer RESP on the **capped Ace–ncAA–NMe dipeptide** "
-        "(constraining cap charges), and strips the caps only afterward when generating polymer `.params` and `_amber.prepin`."
-    )
+    st.caption("Novel ncAAs are automatically capped (`ACE`/`NME`) for QM + PyRESP, then stripped for polymer `.params`/`.prepin`.")
     _step1_input_modes = [
         "🧬 Whole Cyclic / Linear Peptide SMILES (Auto-Detect All ncAAs)",
         "✏️ Draw 2D Structure (EPAM Ketcher Sketcher)",
@@ -2954,11 +2944,7 @@ if page == "1️⃣ Step 1 · Parameterize ncAA":
             st.caption("Draw or edit your structure below, then click **Apply** inside Ketcher to sync the SMILES.")
             drawn_smiles = st_ketcher(value=seed_smi, height=460, key=f"ketcher-canvas-{draw_kind}-{seed_choice}") or ""
         except ImportError:
-            st.info(
-                "**EPAM Ketcher interactive sketcher (`streamlit-ketcher`)** is enabled automatically on Streamlit Cloud "
-                "(listed in `requirements.txt`). To enable it in this local environment, run `pip install streamlit-ketcher`, "
-                "or paste/edit the SMILES directly below:"
-            )
+            st.info("Install `streamlit-ketcher` for 2D sketching, or edit SMILES below:")
             drawn_smiles = st.text_input("Fallback SMILES editor", value=seed_smi, key="ketcher-fallback-smi").strip()
 
         if drawn_smiles.strip():
@@ -3120,29 +3106,26 @@ if page == "1️⃣ Step 1 · Parameterize ncAA":
             )
 
         st.divider()
-        st.subheader("QM + Multi-Conformer RESP Pipeline")
+        st.subheader("QM + RESP Pipeline")
         eng = rep.engines
         is_remote = (REMOTE_CLIENT is not None and RUNTIME.get("mode") == "remote")
-        st.caption(
-            "Ace–ncAA–NMe capping → conformers → QM opt + Psi4 ESP → cap-constrained PyRESP → PyRosetta + `tleap` validation."
-            + (" **Target: Remote Worker.**" if is_remote else "")
-        )
 
         opt_mode_labels = [
-            "Fast QM-RESP (GFN2-xTB opt + Psi4 SP ESP · ~5–10× faster)",
-            "Full QM-RESP (Psi4 HF/3-21G opt + Psi4 SP ESP · Wijesiri & Brown 2025)",
+            "Fast QM-RESP (GFN2-xTB opt + Psi4 SP ESP)",
+            "Full QM-RESP (Psi4 HF/3-21G opt + Psi4 SP ESP)",
         ]
         sel_opt_mode = st.radio(
-            "QM Optimization Mode",
+            "QM Mode",
             opt_mode_labels,
             index=0,
+            horizontal=True,
             key="step1-qm-opt-mode",
         )
         p_opt_method = "xtb" if sel_opt_mode.startswith("Fast QM-RESP") else "psi4"
         if p_opt_method == "xtb":
             st.info(
-                "**Element Scope:** `GFN2-xTB` supports `Z = 1–86`; Psi4 ESP supports `H–Kr` (`HF/6-31G*`) and `I` (`def2-SVP`). "
-                "Other elements and transition metals fail closed. Charges still come from exact Psi4 ESP + PyRESP (MD-ready)."
+                "**Scope:** `GFN2-xTB` (`Z = 1–86`) + Psi4 ESP (`H–Kr` via `HF/6-31G*`, `I` via `def2-SVP`). "
+                "Unsupported elements / transition metals fail closed."
             )
 
         c_qm1, c_qm2, c_qm3 = st.columns([1.0, 1.0, 1.2])
@@ -3240,21 +3223,13 @@ if page == "1️⃣ Step 1 · Parameterize ncAA":
         )
 
         if missing_reqs:
-            st.warning(
-                "Full-stack conda engines required for QM + RESP parameterization are not installed in this runtime "
-                f"(missing: **{', '.join(missing_reqs)}**)."
-            )
-            st.info(
-                "**Split Mode (Recommended on Streamlit Cloud):** Run the compute worker + SSH tunnel on your "
-                "Mac/Ubuntu and connect it in the sidebar under **🌐 Remote Compute Backend (Split Mode)** "
-                "(full guide in `cloud_local_split/guide/README.md`):\n"
-                "```bash\n"
-                "# Terminal 1 (on your Mac/Ubuntu in the rosetta conda env):\n"
-                "bash cloud_local_split/01_start_worker.sh\n\n"
-                "# Terminal 2 (zero-install SSH tunnel over port 443):\n"
-                "bash cloud_local_split/02_start_tunnel_pinggy.sh\n"
-                "```"
-            )
+            st.warning(f"Missing local engines: **{', '.join(missing_reqs)}**. Connect a Remote Worker in the sidebar.")
+            with st.expander("Split Mode setup commands"):
+                st.code(
+                    "bash cloud_local_split/01_start_worker.sh\n"
+                    "bash cloud_local_split/02_start_tunnel_pinggy.sh",
+                    language="bash",
+                )
             sh_script = (
                 "#!/usr/bin/env bash\nset -euo pipefail\n\n"
                 f"# Generated by Rosetta-ncAA-MD-Streamlit Workbench for {res_name or 'X01'}\n"
@@ -3427,9 +3402,9 @@ elif page == "2️⃣ Step 2 · Build & Close Peptide":
     st.markdown(
         """
         <div class="hero">
-          <div class="eyebrow">Step 2 of 5 · Peptide &amp; Macrocycle Closure</div>
+          <div class="eyebrow">Step 2 of 5</div>
           <h1>2. Build &amp; Close Peptide</h1>
-          <p>Build linear or head-to-tail cyclic peptides with your parameterized ncAAs, close and relax ring geometry, and verify stereochemistry.</p>
+          <p>Build linear or cyclic ncAA peptides and verify ring geometry.</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -3438,11 +3413,7 @@ elif page == "2️⃣ Step 2 · Build & Close Peptide":
 
     # Sequential Step Gate: Step 2 requires completed Step 1 (QM + RESP ncAA)
     if not GATES["step1_done"]:
-        st.warning(
-            "🔒 **Step 2 is locked until Step 1 finishes.** Complete **1️⃣ Step 1 · Parameterize ncAA** "
-            "(full Psi4 QM + multi-conformer RESP, or activate an already-validated Published QM/RESP ncAA in Step 1) "
-            "to unlock Step 2."
-        )
+        st.warning("Complete **Step 1** first to unlock Step 2.")
 
     def _on_step2_complete(info: dict[str, Any], meta: dict[str, Any]) -> None:
         if meta.get("mode") == "remote":
@@ -3851,9 +3822,9 @@ elif page == "3️⃣ Step 3 · Rigid-Body Docking":
     st.markdown(
         """
         <div class="hero">
-          <div class="eyebrow">Step 3 of 5 · Rigid-Body Docking</div>
+          <div class="eyebrow">Step 3 of 5</div>
           <h1>3. Rigid-Body Docking</h1>
-          <p>Sample global or pocket-targeted receptor–peptide poses with PyRosetta docking moves and rank candidates by interface energy.</p>
+          <p>Sample receptor–peptide poses and rank by interface score.</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -3862,10 +3833,7 @@ elif page == "3️⃣ Step 3 · Rigid-Body Docking":
     is_remote_dock = (REMOTE_CLIENT is not None and RUNTIME.get("mode") == "remote")
 
     if not GATES["step2_done"]:
-        st.warning(
-            "🔒 **Step 3 is locked until Step 2 finishes.** Complete **2️⃣ Step 2 · Build & Close Peptide** "
-            "first so a verified linear/cyclic ncAA peptide structure is ready for docking."
-        )
+        st.warning("Complete **Step 2** first to unlock Step 3.")
 
     def _on_step3_complete(info: dict[str, Any], meta: dict[str, Any]) -> None:
         if meta.get("mode") == "remote":
@@ -4140,7 +4108,7 @@ elif page == "3️⃣ Step 3 · Rigid-Body Docking":
                 key="dock-trans",
             )
         else:
-            st.caption("Each Fibonacci sphere orientation places the peptide outside the receptor, slides into VdW contact via `FaDockingSlideIntoContact`, and runs Rosetta's `DockingProtocol` (`local_refine`, `dock_min`, `sc_min`, `rt_min`).")
+            st.caption("Global Fibonacci sphere sampling + `DockingProtocol`.")
     with d3:
         use_dockmcm = st.checkbox(
             "Run full Rosetta DockingProtocol (dock_min + sc_min + rt_min)",
@@ -4148,8 +4116,6 @@ elif page == "3️⃣ Step 3 · Rigid-Body Docking":
             help="Uncheck to run fast `DockMinMover` rigid-body minimization only (then refine in Step 4 FlexPepDock).",
             key="dock-mcm-on",
         )
-        if dock_mode == "site":
-            st.caption("Uses 100% native PyRosetta movers: `StartFrom` → `RigidBodyPerturbMover` → `ConstraintSetMover` (`SiteConstraint`) → `DockingProtocol`.")
         dock_seed = st.number_input("Random seed", value=42, step=1, key="dock-seed")
 
     tag_mismatch = bool(s2_tag and dock_tag != s2_tag)
@@ -4157,10 +4123,7 @@ elif page == "3️⃣ Step 3 · Rigid-Body Docking":
     ready_pep = bool(dock_pep_pdb_text or dock_pep_seq or dock_pep_job_id)
 
     if not RUNTIME["can_pyrosetta"]:
-        st.warning(
-            "PyRosetta is required for Step 3 Rigid-Body Docking. Connect your Mac/Ubuntu compute worker in "
-            "the sidebar (**🌐 Remote Compute Backend**) or run `streamlit run app.py` locally."
-        )
+        st.warning("PyRosetta required. Connect a Remote Worker in the sidebar.")
     elif is_remote_dock:
         if st.button(
             f"🎯 Run {dock_mode_label} on Remote Worker",
@@ -4327,9 +4290,9 @@ elif page == "4️⃣ Step 4 · FlexPepDock Refinement":
     st.markdown(
         """
         <div class="hero">
-          <div class="eyebrow">Step 4 of 5 · High-Resolution Refinement</div>
+          <div class="eyebrow">Step 4 of 5</div>
           <h1>4. FlexPepDock Refinement</h1>
-          <p>Refine the docked complex with Rosetta <code>FlexPepDockingProtocol</code> while preserving macrocycle ring closure and tracking ΔG.</p>
+          <p>Flexible complex refinement with macrocycle closure preservation.</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -4531,17 +4494,13 @@ elif page == "4️⃣ Step 4 · FlexPepDock Refinement":
         fpd_cyc_w = 5.0
         fpd_iface_r = 8.0
         if fpd_topo == "cyclic":
-            st.caption("**Cyclic Macrocycle Closure Guard:** After FlexPepDock MCM, re-applies `DeclareBond` + `PeptideCyclizeMover` + constrained interface relaxation so the ring bond stays at `1.33 Å`.")
             g1, g2 = st.columns(2)
             fpd_cyc_w = g1.slider("Cyclic Closure Constraint Weight", 1.0, 15.0, 5.0, step=1.0, key="fpd-cycw")
             fpd_iface_r = g2.slider("Interface Sidechain Relax Radius (Å)", 4.0, 12.0, 8.0, step=1.0, key="fpd-rad")
 
     ready_fpd = bool(fpd_dock_job_id or fpd_cplx_text)
     if not RUNTIME["can_pyrosetta"]:
-        st.warning(
-            "PyRosetta is required for Step 4 FlexPepDock Refinement. Connect your Mac/Ubuntu compute worker in "
-            "the sidebar (**🌐 Remote Compute Backend**) or run `streamlit run app.py` locally."
-        )
+        st.warning("PyRosetta required. Connect a Remote Worker in the sidebar.")
     elif is_remote_fpd:
         if st.button(
             f"✨ Run FlexPepDock Refinement ({fpd_nstruct} decoys) on Remote Worker",
@@ -4685,9 +4644,9 @@ elif page == "5️⃣ Step 5 · Complex OpenMM MD":
     st.markdown(
         """
         <div class="hero">
-          <div class="eyebrow">Step 5 of 5 · Explicit-Solvent OpenMM MD</div>
+          <div class="eyebrow">Step 5 of 5</div>
           <h1>5. Complex OpenMM MD</h1>
-          <p>Build an AMBER <code>ff14SB + GAFF2 + TIP3P</code> explicit-solvent system via <code>tleap</code> and run PME/NPT MD in OpenMM.</p>
+          <p>AMBER <code>ff14SB/GAFF2 + TIP3P</code> explicit-solvent PME/NPT MD.</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -4696,10 +4655,7 @@ elif page == "5️⃣ Step 5 · Complex OpenMM MD":
     is_remote_md = (REMOTE_CLIENT is not None and RUNTIME.get("mode") == "remote")
 
     if not GATES["step4_done"]:
-        st.warning(
-            "🔒 **Step 5 is locked until Step 4 finishes.** Complete **4️⃣ Step 4 · FlexPepDock Refinement** "
-            "first so the refined protein–peptide complex is ready for explicit-solvent TIP3P MD."
-        )
+        st.warning("Complete **Step 4** first to unlock Step 5.")
 
     def _on_step5_complete(info: dict[str, Any], meta: dict[str, Any]) -> None:
         if meta.get("mode") == "remote":
@@ -4910,10 +4866,7 @@ elif page == "5️⃣ Step 5 · Complex OpenMM MD":
     ready_md = bool(md_fpd_job_id or md_dock_job_id or md_complex_pdb_text)
     solv_btn_tag = "Explicit TIP3P PME/NPT" if solvent_model == "explicit_tip3p" else "Implicit GBn2"
     if not RUNTIME["can_amber_md"]:
-        st.warning(
-            "AmberTools `tleap` + OpenMM are required for Step 5 Complex MD. Connect your Mac/Ubuntu compute worker "
-            "in the sidebar (**🌐 Remote Compute Backend**) or run `streamlit run app.py` locally."
-        )
+        st.warning("AmberTools + OpenMM required. Connect a Remote Worker in the sidebar.")
     elif is_remote_md:
         if st.button(
             f"🔥 Run AmberTools + OpenMM {solv_btn_tag} MD ({cplx_md_ps} ps) on Remote Worker",
