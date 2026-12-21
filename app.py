@@ -230,6 +230,11 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     font-family: inherit;
     font-size: inherit;
 }
+/* Prevent Streamlit fragment stale-element opacity flashing during live log polling */
+[data-stale="true"] {
+    opacity: 1 !important;
+    transition: none !important;
+}
 </style>
 """
 st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
@@ -1438,48 +1443,26 @@ def _render_charmm_monitor_body(
     st_map = info.get("stage_statuses") or {}
 
     if st_str in ("queued", "running"):
-        frac, prog_txt = _compute_job_progress(info)
-        with st.container(border=True):
-            c_hdr, c_stop = st.columns([4.2, 1.0])
-            c_hdr.markdown(
-                f'<div class="cg-monitor-head">'
-                f'<span>🧬 {html.escape(label)}</span>'
-                f'<span class="cg-monitor-meta">Job {html.escape(jid)} · ⏱ {_format_elapsed(elapsed)} · Auto-refreshing</span>'
-                f'</div>',
-                unsafe_allow_html=True,
-            )
-            if c_stop.button("🛑 Stop Job", type="secondary", use_container_width=True, key=f"stop-{step_key}-{jid}"):
-                if mode == "remote" and remote_client is not None:
-                    try:
-                        remote_client.cancel_job(jid)
-                    except Exception as exc:
-                        st.error(f"Cancel failed: {exc}")
-                else:
-                    LOCAL_JOBS.cancel(jid)
-                st.warning(f"Cancellation sent for `{jid}` — stopping all child processes...")
+        _, prog_txt = _compute_job_progress(info)
+        stage_summary = ""
+        if st_map:
+            parts = []
+            for st_name, st_val in st_map.items():
+                icon = "✓" if st_val == "done" else ("▶" if st_val == "running" else ("✕" if st_val in ("failed", "cancelled") else "○"))
+                parts.append(f"{icon} {st_name}")
+            stage_summary = " · ".join(parts)
 
-            st.progress(frac, text=prog_txt)
+        meta_line = f"{prog_txt} · Elapsed {_format_elapsed(elapsed)}"
+        if stage_summary:
+            meta_line = f"{meta_line}  |  {stage_summary}"
+        st.caption(meta_line)
 
-            if st_map:
-                pills_html = []
-                for st_name, st_val in st_map.items():
-                    if st_val == "done":
-                        cls, icon = "cg-done", "✓"
-                    elif st_val == "running":
-                        cls, icon = "cg-run", "▶"
-                    elif st_val in ("failed", "cancelled"):
-                        cls, icon = "cg-fail", "✕"
-                    else:
-                        cls, icon = "cg-pend", "○"
-                    pills_html.append(f'<span class="cg-pill {cls}">{icon} {html.escape(str(st_name))}</span>')
-                st.markdown(f'<div class="cg-stepper">{"".join(pills_html)}</div>', unsafe_allow_html=True)
-
-            raw_log = info.get("log_tail") or "Waiting for compute worker output..."
-            # Fixed-height dark terminal box; CSS column-reverse pins scroll cleanly to latest output
-            st.markdown(
-                f'<div class="cg-console"><pre>{html.escape(raw_log)}</pre></div>',
-                unsafe_allow_html=True,
-            )
+        raw_log = info.get("log_tail") or "Waiting for compute worker output..."
+        # Fixed-height dark terminal box; CSS column-reverse pins scroll cleanly to latest output
+        st.markdown(
+            f'<div class="cg-console"><pre>{html.escape(raw_log)}</pre></div>',
+            unsafe_allow_html=True,
+        )
         return True
 
     # Terminal state reached: completed / failed / cancelled -> trigger ONE app-wide rerun
@@ -1511,12 +1494,12 @@ def render_step_job_monitor(
     step_key: str,
     on_complete,
     remote_client=None,
-    poll_interval: float = 2.0,
+    poll_interval: float = 4.0,
 ) -> bool:
-    """CHARMM-GUI-style zero-flash live status + progress + Stop button monitor for Steps 1–5.
+    """Zero-flash live status + log monitor for Steps 1–5.
 
-    Uses `@st.fragment(run_every=poll_interval)` so ONLY the fixed-height log window refreshes
-    while the main page stays completely still (no full-page flashing or scroll jumps).
+    Keeps the header and Stop button completely static outside `@st.fragment`
+    so ONLY the compact status line and fixed-height log text refresh.
     """
     term_key = f"last_term_msg_{step_key}"
     act = st.session_state.get(_active_job_state_key(step_key))
@@ -1536,20 +1519,43 @@ def render_step_job_monitor(
                     )
         return False
 
-    if hasattr(st, "fragment"):
-        @st.fragment(run_every=poll_interval)
-        def _live_fragment() -> None:
-            _render_charmm_monitor_body(step_key, on_complete, remote_client)
+    mode = act["mode"]
+    jid = act["job_id"]
+    label = act["label"]
 
-        _live_fragment()
-        return bool(st.session_state.get(_active_job_state_key(step_key)))
+    with st.container(border=True):
+        c_hdr, c_stop = st.columns([4.2, 1.0])
+        c_hdr.markdown(
+            f'<div class="cg-monitor-head">'
+            f'<span>{html.escape(label)}</span>'
+            f'<span class="cg-monitor-meta">Job {html.escape(jid)}</span>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+        if c_stop.button("Stop Job", type="secondary", use_container_width=True, key=f"stop-{step_key}-{jid}"):
+            if mode == "remote" and remote_client is not None:
+                try:
+                    remote_client.cancel_job(jid)
+                except Exception as exc:
+                    st.error(f"Cancel failed: {exc}")
+            else:
+                LOCAL_JOBS.cancel(jid)
+            st.warning(f"Cancellation sent for `{jid}` — stopping all child processes...")
 
-    # Fallback for Streamlit < 1.37
-    still_running = _render_charmm_monitor_body(step_key, on_complete, remote_client)
-    if still_running:
-        time.sleep(poll_interval)
-        st.rerun()
-    return still_running
+        if hasattr(st, "fragment"):
+            @st.fragment(run_every=poll_interval)
+            def _live_fragment() -> None:
+                _render_charmm_monitor_body(step_key, on_complete, remote_client)
+
+            _live_fragment()
+            return bool(st.session_state.get(_active_job_state_key(step_key)))
+
+        # Fallback for Streamlit < 1.37
+        still_running = _render_charmm_monitor_body(step_key, on_complete, remote_client)
+        if still_running:
+            time.sleep(poll_interval)
+            st.rerun()
+        return still_running
 
 
 def compute_workflow_gates(remote_client=None, remote_jobs: list[dict[str, Any]] | None = None) -> dict[str, Any]:
@@ -2759,12 +2765,9 @@ if page == "1️⃣ Step 1 · Parameterize ncAA":
     st.markdown(
         """
         <div class="hero">
-          <div class="eyebrow">Step 1 of 5 · Wijesiri &amp; Brown (2025) One-Time Psi4 QM + Multi-Conformer RESP Parameterization</div>
-          <h1>1️⃣ Parameterize Non-Canonical Amino Acid (QM + RESP)</h1>
-          <p>Run the complete <b>Ace–ncAA–NMe</b> QM + multi-conformer <b>PyRESP</b> pipeline once to produce
-          consistent, validated <b>Rosetta</b> (<code>.params</code> + <code>PDB_ROTAMERS</code>) and
-          <b>AMBER ff14SB + GAFF2</b> (<code>_amber.prepin</code> + <code>_amber.frcmod</code> + <code>_gaff2.frcmod</code>)
-          files used across Steps 2–5 — or load an already-validated QM/RESP ncAA below to unlock Step 2 immediately.</p>
+          <div class="eyebrow">Step 1 of 5 · QM + Multi-Conformer RESP</div>
+          <h1>1. Parameterize ncAA</h1>
+          <p>Generate validated Rosetta (<code>.params</code>) and AMBER <code>ff14SB/GAFF2</code> (<code>.prepin</code>, <code>.frcmod</code>) files from capped <b>Ace–ncAA–NMe</b> QM + PyRESP, or load an existing ncAA below.</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -3117,23 +3120,20 @@ if page == "1️⃣ Step 1 · Parameterize ncAA":
             )
 
         st.divider()
-        st.subheader("🚀 Full QM + Multi-Conformer RESP + Fail-Closed Validation Pipeline")
+        st.subheader("QM + Multi-Conformer RESP Pipeline")
         eng = rep.engines
         is_remote = (REMOTE_CLIENT is not None and RUNTIME.get("mode") == "remote")
         st.caption(
-            "Single authoritative pipeline following Wijesiri & Brown (*Methods Enzymol.* 2025): "
-            "Ace–ncAA–NMe capping → MM minimization → conformers & `PDB_ROTAMERS` → Psi4 QM opt + ESP → "
-            "cap-constrained multi-conformer **PyRESP** (`_amber.prepin` + ff14SB-safe `_amber.frcmod` + `_gaff2.frcmod`) → "
-            "fail-closed PyRosetta + AMBER `tleap` validation. Non-QM shortcuts are disabled so every ncAA is MD-ready."
-            + (" **Execution target: Remote Compute Worker.**" if is_remote else "")
+            "Ace–ncAA–NMe capping → conformers → QM opt + Psi4 ESP → cap-constrained PyRESP → PyRosetta + `tleap` validation."
+            + (" **Target: Remote Worker.**" if is_remote else "")
         )
 
         opt_mode_labels = [
-            "Fast QM-RESP — GFN2-xTB opt + Psi4 HF/6-31G* SP ESP (~5–10× faster, MD-ready)",
-            "Full QM-RESP — Psi4 HF/3-21G opt + Psi4 HF/6-31G* SP ESP (Wijesiri & Brown 2025)",
+            "Fast QM-RESP (GFN2-xTB opt + Psi4 SP ESP · ~5–10× faster)",
+            "Full QM-RESP (Psi4 HF/3-21G opt + Psi4 SP ESP · Wijesiri & Brown 2025)",
         ]
         sel_opt_mode = st.radio(
-            "QM Geometry Optimization Mode (both modes use exact Psi4 SP ESP + cap-constrained multi-conformer PyRESP)",
+            "QM Optimization Mode",
             opt_mode_labels,
             index=0,
             key="step1-qm-opt-mode",
@@ -3141,13 +3141,8 @@ if page == "1️⃣ Step 1 · Parameterize ncAA":
         p_opt_method = "xtb" if sel_opt_mode.startswith("Fast QM-RESP") else "psi4"
         if p_opt_method == "xtb":
             st.info(
-                "**Fast QM-RESP Element Scope & Method Notice:** "
-                "`GFN2-xTB` supports elements `Z = 1–86` (`H–Rn`), and downstream Psi4 single-point ESP supports "
-                "`H–Kr` (`Z ≤ 36`, `HF/6-31G*`) plus `I` (`Z = 53`, auto-switched to `def2-SVP`). "
-                "Elements outside the Psi4 Bondi VDW table (`H–Kr`, `I`) or transition-metal complexes are **not supported** "
-                "and will fail closed. Partial charges still come from exact **Psi4 QM ESP + cap-constrained PyRESP** "
-                "(typically within ~0.005–0.015 e of Full QM-RESP, safe for Step 5 OpenMM MD); switch to **Full QM-RESP** "
-                "if you require strict 1:1 *ab initio* geometry optimization per Wijesiri & Brown (2025)."
+                "**Element Scope:** `GFN2-xTB` supports `Z = 1–86`; Psi4 ESP supports `H–Kr` (`HF/6-31G*`) and `I` (`def2-SVP`). "
+                "Other elements and transition metals fail closed. Charges still come from exact Psi4 ESP + PyRESP (MD-ready)."
             )
 
         c_qm1, c_qm2, c_qm3 = st.columns([1.0, 1.0, 1.2])
@@ -3298,21 +3293,12 @@ if page == "1️⃣ Step 1 · Parameterize ncAA":
                         st.session_state.pop("step1_loaded_published_tag", None)
                     st.rerun()
             if p_opt_method == "xtb":
-                st.info(
-                    "⚡ **Fast QM-RESP Runtime Notice:** `GFN2-xTB` geometry optimization (~2–5 s/conformer) + "
-                    "Psi4 single-point `HF/6-31G*` (or `def2-SVP`) ESP typically takes **~2–8 min** for standard α-ncAAs "
-                    "and **~10–25 min** for large non-α heterocyclic linkers. One-time per monomer; reuse across Steps 2–5."
-                )
+                st.caption("Estimated runtime (one-time per monomer): ~2–8 min (α-ncAA) or ~10–25 min (large linker).")
             else:
-                st.warning(
-                    "⏳ **Full Psi4 QM Runtime Notice:** Multi-conformer *ab initio* `HF/3-21G` optimization + `HF/6-31G*` ESP "
-                    "takes **~15–45 min** on a laptop CPU for standard α-ncAAs (30–40 capped atoms) and **several hours (3–6+ h)** "
-                    "for large non-α heterocyclic linkers (55–70+ capped atoms). This is a **one-time** calculation per monomer — "
-                    "once finished, reuse the saved parameters across Steps 2–5. Keep your machine plugged in and awake."
-                )
+                st.caption("Estimated runtime (one-time per monomer): ~15–45 min (α-ncAA) or 3–6+ h (large linker). Keep machine awake.")
             b1, b2 = st.columns([1.3, 1])
             run_remote = b1.button(
-                f"🚀 Run {'Fast' if p_opt_method == 'xtb' else 'Full'} QM + RESP Pipeline on Remote Worker ({len(selected_stages)} stages)",
+                f"Run {'Fast' if p_opt_method == 'xtb' else 'Full'} QM-RESP on Remote Worker ({len(selected_stages)} stages)",
                 type="primary",
                 disabled=(not rep.ok or step1_running),
                 key="btn-run-remote-pipe",
@@ -3395,21 +3381,12 @@ if page == "1️⃣ Step 1 · Parameterize ncAA":
                         st.session_state.pop("step1_loaded_published_tag", None)
                     st.rerun()
             if p_opt_method == "xtb":
-                st.info(
-                    "⚡ **Fast QM-RESP Runtime Notice:** `GFN2-xTB` geometry optimization (~2–5 s/conformer) + "
-                    "Psi4 single-point `HF/6-31G*` (or `def2-SVP`) ESP typically takes **~2–8 min** for standard α-ncAAs "
-                    "and **~10–25 min** for large non-α heterocyclic linkers. One-time per monomer; reuse across Steps 2–5."
-                )
+                st.caption("Estimated runtime (one-time per monomer): ~2–8 min (α-ncAA) or ~10–25 min (large linker).")
             else:
-                st.warning(
-                    "⏳ **Full Psi4 QM Runtime Notice:** Multi-conformer *ab initio* `HF/3-21G` optimization + `HF/6-31G*` ESP "
-                    "takes **~15–45 min** on a laptop CPU for standard α-ncAAs (30–40 capped atoms) and **several hours (3–6+ h)** "
-                    "for large non-α heterocyclic linkers (55–70+ capped atoms). This is a **one-time** calculation per monomer — "
-                    "once finished, reuse the saved parameters across Steps 2–5. Keep your machine plugged in and awake."
-                )
+                st.caption("Estimated runtime (one-time per monomer): ~15–45 min (α-ncAA) or 3–6+ h (large linker). Keep machine awake.")
             b1, b2 = st.columns([1.2, 1])
             run_clicked = b1.button(
-                f"🚀 Run {'Fast' if p_opt_method == 'xtb' else 'Full'} QM + RESP Pipeline ({len(selected_stages)} stages)",
+                f"Run {'Fast' if p_opt_method == 'xtb' else 'Full'} QM-RESP Pipeline ({len(selected_stages)} stages)",
                 type="primary",
                 disabled=(not rep.ok or step1_running),
                 key="btn-run-full-pipe",
@@ -3450,13 +3427,9 @@ elif page == "2️⃣ Step 2 · Build & Close Peptide":
     st.markdown(
         """
         <div class="hero">
-          <div class="eyebrow">Step 2 of 5 · Peptide &amp; Head-to-Tail Macrocycle Closure (ncaa_peptide_mac.ipynb)</div>
-          <h1>2️⃣ Build &amp; Close Peptide / Macrocycle</h1>
-          <p>Insert your parameterized ncAA <code>.params</code> into a linear peptide or head-to-tail
-          cyclic macrocycle, tune cyclic ring closure constraints (<code>PeptideCyclizeMover</code> +
-          <code>MinMover</code> pre-closure + <code>FastRelax</code>), verify exact ring geometry
-          (<code>C–N</code>, angles, <code>ω</code>) &amp; 3D CORN chirality, and optionally check
-          stability with AMBER <code>tleap</code> + OpenMM GBn2.</p>
+          <div class="eyebrow">Step 2 of 5 · Peptide &amp; Macrocycle Closure</div>
+          <h1>2. Build &amp; Close Peptide</h1>
+          <p>Build linear or head-to-tail cyclic peptides with your parameterized ncAAs, close and relax ring geometry, and verify stereochemistry.</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -3878,13 +3851,9 @@ elif page == "3️⃣ Step 3 · Rigid-Body Docking":
     st.markdown(
         """
         <div class="hero">
-          <div class="eyebrow">Step 3 of 5 · PyRosetta Workshop #7 Rigid-Body Docking (07.02-Docking-Moves-in-Rosetta)</div>
-          <h1>3️⃣ Rigid-Body Protein–Peptide Docking</h1>
-          <p>Sample global receptor surface orientations or site-defined pocket placements using
-          PyRosetta’s standard docking moves (<code>setup_foldtree</code>,
-          <code>RigidBodyPerturbMover</code>, <code>FaDockingSlideIntoContact</code>,
-          <code>DockMCMProtocol</code>) and rank poses with <code>InterfaceAnalyzerMover</code>.
-          Pass top candidates to <b>Step 4 (FlexPepDock Refinement)</b> for full flexible optimization.</p>
+          <div class="eyebrow">Step 3 of 5 · Rigid-Body Docking</div>
+          <h1>3. Rigid-Body Docking</h1>
+          <p>Sample global or pocket-targeted receptor–peptide poses with PyRosetta docking moves and rank candidates by interface energy.</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -4358,13 +4327,9 @@ elif page == "4️⃣ Step 4 · FlexPepDock Refinement":
     st.markdown(
         """
         <div class="hero">
-          <div class="eyebrow">Step 4 of 5 · Official Rosetta FlexPepDockingProtocol (FlexPepDockingFlags)</div>
-          <h1>4️⃣ FlexPepDock High-Resolution Refinement</h1>
-          <p>Dedicated high-resolution flexible refinement of a docked protein–peptide complex using
-          Rosetta’s <code>FlexPepDockingProtocol</code> (<code>-pep_refine</code>,
-          <code>-min_receptor_bb</code>, <code>-ex1</code>/<code>-ex2aro</code>, rigid-body MCM jitter,
-          and cyclic macrocycle ring-closure preservation). Tracks exact before-vs-after ΔG improvement
-          and hands off directly to <b>Step 5 (Complex OpenMM MD)</b>.</p>
+          <div class="eyebrow">Step 4 of 5 · High-Resolution Refinement</div>
+          <h1>4. FlexPepDock Refinement</h1>
+          <p>Refine the docked complex with Rosetta <code>FlexPepDockingProtocol</code> while preserving macrocycle ring closure and tracking ΔG.</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -4720,14 +4685,9 @@ elif page == "5️⃣ Step 5 · Complex OpenMM MD":
     st.markdown(
         """
         <div class="hero">
-          <div class="eyebrow">Step 5 of 5 · Pure AmberTools (tleap TIP3PBOX + Na⁺/Cl⁻) → OpenMM PME/NPT MD (Zero Rosetta)</div>
-          <h1>5️⃣ Canonical AmberTools + OpenMM Explicit-Solvent Complex MD</h1>
-          <p>Seamlessly converts the Rosetta complex into a pure AMBER <code>ff14SB + GAFF2 + TIP3P</code>
-          explicit-solvent simulation (matching the <code>Ambertools-OpenMM-MD</code> workflow): strips all Rosetta
-          hydrogens so <code>tleap</code> builds exact AMBER templates, solvates in a <code>TIP3PBOX</code> water box
-          with Na⁺/Cl⁻ neutralization &amp; physiological salt, runs GPU-accelerated OpenMM PME/NPT MD
-          (<code>CUDA</code> → <code>OpenCL</code> → <code>CPU</code>), and exports ready-to-run
-          <code>complex.prmtop</code> / <code>complex.inpcrd</code> / <code>run_openmm_explicit.py</code>.</p>
+          <div class="eyebrow">Step 5 of 5 · Explicit-Solvent OpenMM MD</div>
+          <h1>5. Complex OpenMM MD</h1>
+          <p>Build an AMBER <code>ff14SB + GAFF2 + TIP3P</code> explicit-solvent system via <code>tleap</code> and run PME/NPT MD in OpenMM.</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -5231,12 +5191,9 @@ elif page == "🏠 Overview & Capabilities":
     st.markdown(
         """
         <div class="hero">
-          <div class="eyebrow">General ncAA Platform · PyRosetta · AmberTools · Psi4 · OpenMM</div>
+          <div class="eyebrow">PyRosetta · AmberTools · Psi4 · xTB · OpenMM</div>
           <h1>Rosetta-ncAA-MD-Streamlit</h1>
-          <p>Residue-agnostic parameterization and validation pipeline turning arbitrary
-          non-canonical amino acids into verified Rosetta polymer <code>.params</code>
-          (with <code>PDB_ROTAMERS</code> / chemistry auditing) and <code>ff14SB</code>-safe
-          AMBER <code>.prepin</code>/<code>.frcmod</code> files.</p>
+          <p>General ncAA parameterization, peptide cyclization, docking, FlexPepDock refinement, and explicit-solvent OpenMM MD workbench.</p>
         </div>
         """,
         unsafe_allow_html=True,
