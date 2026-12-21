@@ -99,82 +99,91 @@ st.set_page_config(
 
 CUSTOM_CSS = """
 <style>
-/* Soft Light Magenta Theme (clean, high-contrast scientific workbench) */
+/* Clean, minimal scientific workbench theme (neutral white/slate, single muted accent) */
 .stApp {
-    background: linear-gradient(180deg, #fdf2f8 0%, #fce7f3 100%);
-    color: #2e1025;
+    background: #ffffff;
+    color: #1e293b;
 }
 [data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #fae8ff 0%, #f5d0fe 100%);
-    border-right: 1px solid #f0abfc;
+    background: #f8fafc;
+    border-right: 1px solid #e2e8f0;
 }
 [data-testid="stExpander"],
 [data-testid="stMetric"],
 div[data-testid="stVerticalBlockBorderWrapper"] {
-    background-color: rgba(255, 255, 255, 0.88);
-    border-color: #f5d0fe;
-    border-radius: 12px;
+    background-color: #ffffff;
+    border-color: #e2e8f0;
+    border-radius: 6px;
 }
 [data-testid="stMetric"] {
     padding: 0.55rem 0.8rem;
-    border: 1px solid #f5d0fe;
+    border: 1px solid #e2e8f0;
 }
 .hero {
-    padding: 1.05rem 1.45rem;
-    border-radius: 14px;
-    background: linear-gradient(135deg, #831843 0%, #be185d 52%, #86198f 100%);
-    color: #ffffff;
+    padding: 0.25rem 0 0.85rem 0;
+    border-bottom: 1px solid #e2e8f0;
+    background: transparent;
+    color: #0f172a;
     margin-bottom: 0.85rem;
-    box-shadow: 0 4px 16px rgba(134, 25, 143, 0.16);
 }
 .hero .eyebrow {
     text-transform: uppercase;
-    letter-spacing: .12em;
-    font-size: .70rem;
-    opacity: .88;
-    margin-bottom: .25rem;
+    letter-spacing: .08em;
+    font-size: .72rem;
+    font-weight: 600;
+    color: #64748b;
+    margin-bottom: .30rem;
 }
-.hero h1 { font-size: 1.52rem; margin: 0 0 .25rem; color: #ffffff; }
-.hero p { font-size: .90rem; opacity: .94; margin: 0; max-width: 980px; line-height: 1.42; }
+.hero h1 { font-size: 1.50rem; font-weight: 600; margin: 0 0 .35rem; color: #0f172a; }
+.hero p { font-size: .90rem; color: #475569; margin: 0; max-width: 980px; line-height: 1.5; }
+.hero code {
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 0.08rem 0.30rem;
+    border-radius: 3px;
+    font-size: 0.84em;
+}
 .badge {
     display: inline-block;
-    padding: .16rem .55rem;
-    border-radius: 999px;
-    background: #fae8ff;
-    color: #86198f;
-    font-size: .74rem;
-    font-weight: 600;
-    margin: 0 .24rem .20rem 0;
+    padding: .14rem .50rem;
+    border-radius: 4px;
+    background: #f1f5f9;
+    color: #334155;
+    border: 1px solid #e2e8f0;
+    font-size: .73rem;
+    font-weight: 500;
+    margin: 0 .28rem .22rem 0;
 }
-.badge-ok { background: #dcfce7; color: #166534; }
-.badge-warn { background: #fef3c7; color: #92400e; }
-.badge-fail { background: #fee2e2; color: #991b1b; }
-.badge-info { background: #f3e8ff; color: #7e22ce; }
+.badge-ok { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
+.badge-warn { background: #fffbeb; color: #92400e; border-color: #fde68a; }
+.badge-fail { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
+.badge-info { background: #eff6ff; color: #1e40af; border-color: #bfdbfe; }
 .runtime-strip {
-    padding: .45rem .8rem;
-    border-radius: 10px;
-    border: 1px solid #f5d0fe;
-    background: rgba(255, 255, 255, 0.82);
-    margin-bottom: 0.75rem;
+    padding: .45rem .75rem;
+    border-radius: 6px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    margin-bottom: 0.85rem;
 }
 
-/* CHARMM-GUI-style compact zero-flash job monitor */
+/* Compact zero-flash job monitor */
 .cg-monitor-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.6rem;
-    padding: 0.55rem 0.85rem;
-    border-radius: 10px;
-    background: linear-gradient(90deg, #86198f 0%, #be185d 100%);
-    color: #ffffff;
+    padding: 0.50rem 0.80rem;
+    border-radius: 6px;
+    background: #f8fafc;
+    color: #0f172a;
+    border: 1px solid #e2e8f0;
     font-size: 0.88rem;
     font-weight: 600;
     margin-bottom: 0.5rem;
 }
 .cg-monitor-meta {
     font-weight: 400;
-    opacity: 0.92;
+    color: #64748b;
     font-size: 0.80rem;
 }
 .cg-stepper {
@@ -186,30 +195,29 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
 .cg-pill {
     display: inline-flex;
     align-items: center;
-    padding: 0.16rem 0.58rem;
-    border-radius: 999px;
-    font-size: 0.74rem;
-    font-weight: 600;
-    border: 1px solid transparent;
+    padding: 0.14rem 0.52rem;
+    border-radius: 4px;
+    font-size: 0.73rem;
+    font-weight: 500;
+    border: 1px solid #e2e8f0;
 }
-.cg-done { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
-.cg-run  { background: #fae8ff; color: #86198f; border-color: #d946ef; }
+.cg-done { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
+.cg-run  { background: #eff6ff; color: #1e40af; border-color: #bfdbfe; }
 .cg-pend { background: #f8fafc; color: #64748b; border-color: #e2e8f0; }
-.cg-fail { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+.cg-fail { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
 .cg-console {
     height: 230px;
     overflow-y: auto;
     display: flex;
     flex-direction: column-reverse;
-    background: #1f0a1d;
-    color: #fce7f3;
-    border: 1px solid #a21caf;
-    border-radius: 10px;
+    background: #0f172a;
+    color: #e2e8f0;
+    border: 1px solid #334155;
+    border-radius: 6px;
     padding: 0.65rem 0.85rem;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 0.76rem;
     line-height: 1.42;
-    box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.28);
 }
 .cg-console pre {
     margin: 0;
@@ -2731,13 +2739,13 @@ with st.sidebar:
     )
     st.markdown(
         '<div style="display:flex;align-items:center;gap:8px;margin-top:6px;padding:6px 8px;'
-        'border-radius:10px;background:rgba(255,255,255,0.68);border:1px solid #f0abfc;">'
+        'border-radius:6px;background:#ffffff;border:1px solid #e2e8f0;">'
         '<a href="https://github.com/quantaosun" target="_blank">'
-        '<img src="https://github.com/quantaosun.png" width="30" height="30" '
+        '<img src="https://github.com/quantaosun.png" width="28" height="28" '
         'style="border-radius:50%;display:block;" alt="quantaosun"/></a>'
-        '<div style="font-size:0.74rem;line-height:1.28;color:#3b0764;">'
+        '<div style="font-size:0.74rem;line-height:1.28;color:#475569;">'
         '<a href="https://github.com/quantaosun" target="_blank" '
-        'style="font-weight:700;color:#86198f;text-decoration:none;">Sun (@quantaosun)</a><br/>'
+        'style="font-weight:600;color:#0f172a;text-decoration:none;">Sun (@quantaosun)</a><br/>'
         '<span>Structural biology · MD &amp; FEP tools</span>'
         '</div></div>',
         unsafe_allow_html=True,
