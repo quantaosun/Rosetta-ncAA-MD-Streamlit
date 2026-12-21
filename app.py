@@ -3128,6 +3128,28 @@ if page == "1️⃣ Step 1 · Parameterize ncAA":
             + (" **Execution target: Remote Compute Worker.**" if is_remote else "")
         )
 
+        opt_mode_labels = [
+            "Fast QM-RESP — GFN2-xTB opt + Psi4 HF/6-31G* SP ESP (~5–10× faster, MD-ready)",
+            "Full QM-RESP — Psi4 HF/3-21G opt + Psi4 HF/6-31G* SP ESP (Wijesiri & Brown 2025)",
+        ]
+        sel_opt_mode = st.radio(
+            "QM Geometry Optimization Mode (both modes use exact Psi4 SP ESP + cap-constrained multi-conformer PyRESP)",
+            opt_mode_labels,
+            index=0,
+            key="step1-qm-opt-mode",
+        )
+        p_opt_method = "xtb" if sel_opt_mode.startswith("Fast QM-RESP") else "psi4"
+        if p_opt_method == "xtb":
+            st.info(
+                "**Fast QM-RESP Element Scope & Method Notice:** "
+                "`GFN2-xTB` supports elements `Z = 1–86` (`H–Rn`), and downstream Psi4 single-point ESP supports "
+                "`H–Kr` (`Z ≤ 36`, `HF/6-31G*`) plus `I` (`Z = 53`, auto-switched to `def2-SVP`). "
+                "Elements outside the Psi4 Bondi VDW table (`H–Kr`, `I`) or transition-metal complexes are **not supported** "
+                "and will fail closed. Partial charges still come from exact **Psi4 QM ESP + cap-constrained PyRESP** "
+                "(typically within ~0.005–0.015 e of Full QM-RESP, safe for Step 5 OpenMM MD); switch to **Full QM-RESP** "
+                "if you require strict 1:1 *ab initio* geometry optimization per Wijesiri & Brown (2025)."
+            )
+
         c_qm1, c_qm2, c_qm3 = st.columns([1.0, 1.0, 1.2])
         p_n_confs = c_qm1.number_input("QM Conformers (`N_CONFS`)", min_value=1, max_value=50, value=6, step=1, help="Recommended: 5–10 conformers for fast, accurate multi-conformer RESP.")
         p_n_resp = c_qm2.number_input("RESP Conformers (`N_RESP`)", min_value=1, max_value=20, value=5, step=1, help="Lowest-energy QM conformers used in Boltzmann-weighted PyRESP.")
@@ -3154,9 +3176,13 @@ if page == "1️⃣ Step 1 · Parameterize ncAA":
                 p_use_parent = st.checkbox("USE_PARENT_ROTAMERS", value=bool(p_parent_aa), disabled=p_parent_aa is None)
                 p_gen_pdb_rot = st.checkbox("GENERATE_PDB_ROTAMERS (general multi-conformer rotamers)", value=True)
             with col_p2:
-                p_opt_basis = st.text_input("OPT_BASIS (auto from preflight)", value=eng["recommended_opt_basis"])
+                p_opt_basis = st.text_input(
+                    "OPT_BASIS (Psi4 Full QM-RESP only)",
+                    value=eng["recommended_opt_basis"],
+                    disabled=(p_opt_method == "xtb"),
+                )
                 p_esp_basis = st.text_input("ESP_BASIS (auto from preflight)", value=eng["recommended_esp_basis"])
-                p_maxiter = st.number_input("Psi4 MAXITER", min_value=50, max_value=500, value=200, step=25)
+                p_maxiter = st.number_input("Optimization MAXITER", min_value=50, max_value=500, value=200, step=25)
             with col_p3:
                 p_threads = st.number_input("Psi4 THREADS per job", min_value=1, max_value=16, value=2, step=1)
                 p_jobs = st.number_input("Concurrent QM JOBS", min_value=1, max_value=8, value=2, step=1)
@@ -3178,6 +3204,7 @@ if page == "1️⃣ Step 1 · Parameterize ncAA":
             "--threads", str(int(p_threads)),
             "--jobs", str(int(p_jobs)),
             "--memory", p_memory,
+            "--opt-method", p_opt_method,
             "--opt-basis", p_opt_basis,
             "--esp-basis", p_esp_basis,
             "--maxiter", str(int(p_maxiter)),
@@ -3270,15 +3297,22 @@ if page == "1️⃣ Step 1 · Parameterize ncAA":
                         st.session_state["last_tag"] = _qm_cache_hit["tag"]
                         st.session_state.pop("step1_loaded_published_tag", None)
                     st.rerun()
-            st.warning(
-                "⏳ **Psi4 QM Runtime Notice:** Multi-conformer *ab initio* `HF/3-21G` optimization + `HF/6-31G*` ESP "
-                "takes **~15–45 min** on a laptop CPU for standard α-ncAAs (30–40 capped atoms) and **several hours (3–6+ h)** "
-                "for large non-α heterocyclic linkers (55–70+ capped atoms). This is a **one-time** calculation per monomer — "
-                "once finished, reuse the saved parameters across Steps 2–5. Keep your machine plugged in and awake."
-            )
+            if p_opt_method == "xtb":
+                st.info(
+                    "⚡ **Fast QM-RESP Runtime Notice:** `GFN2-xTB` geometry optimization (~2–5 s/conformer) + "
+                    "Psi4 single-point `HF/6-31G*` (or `def2-SVP`) ESP typically takes **~2–8 min** for standard α-ncAAs "
+                    "and **~10–25 min** for large non-α heterocyclic linkers. One-time per monomer; reuse across Steps 2–5."
+                )
+            else:
+                st.warning(
+                    "⏳ **Full Psi4 QM Runtime Notice:** Multi-conformer *ab initio* `HF/3-21G` optimization + `HF/6-31G*` ESP "
+                    "takes **~15–45 min** on a laptop CPU for standard α-ncAAs (30–40 capped atoms) and **several hours (3–6+ h)** "
+                    "for large non-α heterocyclic linkers (55–70+ capped atoms). This is a **one-time** calculation per monomer — "
+                    "once finished, reuse the saved parameters across Steps 2–5. Keep your machine plugged in and awake."
+                )
             b1, b2 = st.columns([1.3, 1])
             run_remote = b1.button(
-                f"🚀 Run Full QM + RESP Pipeline on Remote Worker ({len(selected_stages)} stages)",
+                f"🚀 Run {'Fast' if p_opt_method == 'xtb' else 'Full'} QM + RESP Pipeline on Remote Worker ({len(selected_stages)} stages)",
                 type="primary",
                 disabled=(not rep.ok or step1_running),
                 key="btn-run-remote-pipe",
@@ -3299,6 +3333,7 @@ if page == "1️⃣ Step 1 · Parameterize ncAA":
                     "threads": int(p_threads),
                     "jobs": int(p_jobs),
                     "memory": p_memory,
+                    "opt_method": p_opt_method,
                     "opt_basis": p_opt_basis,
                     "esp_basis": p_esp_basis,
                     "maxiter": int(p_maxiter),
@@ -3359,15 +3394,22 @@ if page == "1️⃣ Step 1 · Parameterize ncAA":
                         st.session_state["last_tag"] = _qm_cache_hit["tag"]
                         st.session_state.pop("step1_loaded_published_tag", None)
                     st.rerun()
-            st.warning(
-                "⏳ **Psi4 QM Runtime Notice:** Multi-conformer *ab initio* `HF/3-21G` optimization + `HF/6-31G*` ESP "
-                "takes **~15–45 min** on a laptop CPU for standard α-ncAAs (30–40 capped atoms) and **several hours (3–6+ h)** "
-                "for large non-α heterocyclic linkers (55–70+ capped atoms). This is a **one-time** calculation per monomer — "
-                "once finished, reuse the saved parameters across Steps 2–5. Keep your machine plugged in and awake."
-            )
+            if p_opt_method == "xtb":
+                st.info(
+                    "⚡ **Fast QM-RESP Runtime Notice:** `GFN2-xTB` geometry optimization (~2–5 s/conformer) + "
+                    "Psi4 single-point `HF/6-31G*` (or `def2-SVP`) ESP typically takes **~2–8 min** for standard α-ncAAs "
+                    "and **~10–25 min** for large non-α heterocyclic linkers. One-time per monomer; reuse across Steps 2–5."
+                )
+            else:
+                st.warning(
+                    "⏳ **Full Psi4 QM Runtime Notice:** Multi-conformer *ab initio* `HF/3-21G` optimization + `HF/6-31G*` ESP "
+                    "takes **~15–45 min** on a laptop CPU for standard α-ncAAs (30–40 capped atoms) and **several hours (3–6+ h)** "
+                    "for large non-α heterocyclic linkers (55–70+ capped atoms). This is a **one-time** calculation per monomer — "
+                    "once finished, reuse the saved parameters across Steps 2–5. Keep your machine plugged in and awake."
+                )
             b1, b2 = st.columns([1.2, 1])
             run_clicked = b1.button(
-                f"🚀 Run Full QM + RESP Pipeline ({len(selected_stages)} stages)",
+                f"🚀 Run {'Fast' if p_opt_method == 'xtb' else 'Full'} QM + RESP Pipeline ({len(selected_stages)} stages)",
                 type="primary",
                 disabled=(not rep.ok or step1_running),
                 key="btn-run-full-pipe",

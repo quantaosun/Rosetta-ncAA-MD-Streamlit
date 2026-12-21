@@ -368,6 +368,10 @@ class JobManager:
         if chirality not in ("L", "D", "detect"):
             raise ValueError(f"Invalid chirality '{chirality}'.")
 
+        opt_method = str(req.get("opt_method", "psi4")).strip().lower()
+        if opt_method not in ("psi4", "xtb"):
+            raise ValueError(f"Invalid opt_method '{opt_method}' (expected 'psi4' or 'xtb').")
+
         opt_basis = str(req.get("opt_basis", "3-21G")).strip()
         esp_basis = str(req.get("esp_basis", "6-31G*")).strip()
         if not BASIS_RE.match(opt_basis) or not BASIS_RE.match(esp_basis):
@@ -429,6 +433,7 @@ class JobManager:
             "--threads", str(threads),
             "--jobs", str(jobs_par),
             "--memory", memory,
+            "--opt-method", opt_method,
             "--opt-basis", opt_basis,
             "--esp-basis", esp_basis,
             "--maxiter", str(maxiter),

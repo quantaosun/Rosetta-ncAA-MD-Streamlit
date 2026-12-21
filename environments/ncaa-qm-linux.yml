@@ -20,6 +20,7 @@ dependencies:
   - python=3.11
   - psi4=1.10.2
   - libint>=2.9
+  - xtb
   - rdkit
   - numpy
   - pandas

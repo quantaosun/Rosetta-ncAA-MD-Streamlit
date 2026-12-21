@@ -84,6 +84,7 @@ class Config:
     threads: int = 2
     memory: str = "3 GB"
     jobs: int = 2
+    opt_method: str = "psi4"        # psi4 (full ab initio HF opt) | xtb (fast GFN2-xTB opt + Psi4 SP ESP)
     opt_basis: str = "3-21G"
     esp_basis: str = "6-31G*"
     maxiter: int = 200
@@ -720,7 +721,11 @@ class Pipeline:
 
     # -- stage 4: QM -------------------------------------------------------
     def stage_qm(self) -> None:
-        self.log("=== stage 4: Psi4 opt + ESP (with convergence & connectivity checks) ===")
+        opt_method = (self.cfg.opt_method or "psi4").lower().strip()
+        if opt_method not in ("psi4", "xtb"):
+            raise ValueError(f"Unsupported opt_method '{opt_method}' (expected 'psi4' or 'xtb')")
+        opt_label = "GFN2-xTB opt + Psi4 SP ESP (Fast QM-RESP)" if opt_method == "xtb" else f"Psi4 {self.cfg.opt_basis} opt + Psi4 SP ESP (Full QM-RESP)"
+        self.log(f"=== stage 4: {opt_label} (with convergence & connectivity checks) ===")
         self.qm_confs.mkdir(parents=True, exist_ok=True)
         self.qm_logs.mkdir(parents=True, exist_ok=True)
 
@@ -728,7 +733,8 @@ class Pipeline:
             "qm",
             {
                 "confs_sha256": _sha256_file(self.confs_sdf),
-                "opt_basis": self.cfg.opt_basis,
+                "opt_method": opt_method,
+                "opt_basis": self.cfg.opt_basis if opt_method == "psi4" else "GFN2-xTB",
                 "esp_basis": self.cfg.esp_basis,
                 "maxiter": self.cfg.maxiter,
                 "allow_unconverged_qm": self.cfg.allow_unconverged_qm,
@@ -762,6 +768,20 @@ class Pipeline:
 
         qm_py = self.qm_python()
         self.log(f"  QM python: {qm_py}")
+        xtb_bin: str | None = None
+        if opt_method == "xtb":
+            beside_qm = Path(qm_py).with_name("xtb")
+            if beside_qm.is_file():
+                xtb_bin = str(beside_qm)
+            else:
+                xtb_bin = shutil.which("xtb")
+            if not xtb_bin:
+                raise FileNotFoundError(
+                    "Fast QM-RESP (--opt-method xtb) requires the `xtb` binary in your "
+                    f"'{self.cfg.qm_env}' conda environment or PATH. Install with:\n"
+                    f"  conda install -n {self.cfg.qm_env} -c conda-forge xtb"
+                )
+            self.log(f"  xTB binary: {xtb_bin} (GFN2-xTB geometry opt -> Psi4 {self.cfg.esp_basis} SP ESP)")
         chg = self._effective_charge()
 
         def one(xyz: Path):
@@ -773,16 +793,28 @@ class Pipeline:
             t0 = time.time()
             with open(log, "w", encoding="utf-8") as fh:
                 if self.cfg.force or not (opt.exists() and opt.stat().st_size > 0):
-                    cmd = [
-                        qm_py, SCRIPTS / "psi4_opt.py", xyz.name,
-                        "--threads", str(self.cfg.threads),
-                        "--memory", self.cfg.memory,
-                        "--basis", self.cfg.opt_basis,
-                        "--maxiter", str(self.cfg.maxiter),
-                        "--charge", str(chg),
-                        "--mult", str(self.cfg.mult),
-                        "--convergence", "gau",
-                    ]
+                    if opt_method == "xtb":
+                        cmd = [
+                            qm_py, SCRIPTS / "xtb_opt.py", xyz.name,
+                            "--threads", str(self.cfg.threads),
+                            "--gfn", "2",
+                            "--opt-level", "normal",
+                            "--maxiter", str(self.cfg.maxiter),
+                            "--charge", str(chg),
+                            "--mult", str(self.cfg.mult),
+                            "--xtb-bin", str(xtb_bin),
+                        ]
+                    else:
+                        cmd = [
+                            qm_py, SCRIPTS / "psi4_opt.py", xyz.name,
+                            "--threads", str(self.cfg.threads),
+                            "--memory", self.cfg.memory,
+                            "--basis", self.cfg.opt_basis,
+                            "--maxiter", str(self.cfg.maxiter),
+                            "--charge", str(chg),
+                            "--mult", str(self.cfg.mult),
+                            "--convergence", "gau",
+                        ]
                     if self.cfg.allow_unconverged_qm:
                         cmd.append("--allow-unconverged")
                     fh.write("$ " + " ".join(map(str, cmd)) + "\n")
@@ -1346,7 +1378,8 @@ print("JSON_RESULT:" + json.dumps(out))
                 "generate_pdb_rotamers": self.cfg.generate_pdb_rotamers,
                 "n_confs": self.cfg.n_confs,
                 "n_resp": self.cfg.n_resp,
-                "opt_basis": self.cfg.opt_basis,
+                "opt_method": self.cfg.opt_method,
+                "opt_basis": "GFN2-xTB" if self.cfg.opt_method == "xtb" else self.cfg.opt_basis,
                 "esp_basis": self.cfg.esp_basis,
                 "fast_pyresp": self.cfg.fast_pyresp,
                 "sync_params_charges": self.cfg.sync_params_charges,
@@ -1389,7 +1422,7 @@ Generated by `scripts/ncaa/ncaa_pipeline.py` (general residue-agnostic ncAA work
 - Force field: ff14SB / GAFF2 (filtered against `parm10.dat` so canonical ff14SB is unmodified)
 - Rosetta charge policy: {'synced RESP charges (balanced to exact integer sum)' if self.cfg.sync_params_charges else 'Rosetta/ref2015 native charge scale'}
 - Rotamer library: {'parent ' + str(self.cfg.parent_aa) if self.cfg.use_parent_rotamers and self.cfg.parent_aa else f'PDB_ROTAMERS ({self.tag}_rotamers.pdb)'}
-- Ensemble: {self.cfg.n_confs} generated, {self.cfg.n_resp} in RESP ({self.cfg.opt_basis} // {self.cfg.esp_basis})
+- Ensemble: {self.cfg.n_confs} generated, {self.cfg.n_resp} in RESP ({'GFN2-xTB' if self.cfg.opt_method == 'xtb' else self.cfg.opt_basis} // {self.cfg.esp_basis})
 
 ## Rosetta
 
@@ -1457,6 +1490,7 @@ def build_config(args) -> Config:
         threads=args.threads,
         memory=args.memory,
         jobs=args.jobs,
+        opt_method=args.opt_method,
         opt_basis=args.opt_basis,
         esp_basis=args.esp_basis,
         maxiter=args.maxiter,
@@ -1509,6 +1543,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--threads", type=int, default=2)
     ap.add_argument("--memory", default="3 GB")
     ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument(
+        "--opt-method", default="psi4", choices=["psi4", "xtb"],
+        help="QM geometry optimizer: 'psi4' (full ab initio HF opt, default) or "
+             "'xtb' (Fast QM-RESP: GFN2-xTB opt + Psi4 HF/6-31G* SP ESP)",
+    )
     ap.add_argument("--opt-basis", default="3-21G")
     ap.add_argument("--esp-basis", default="6-31G*")
     ap.add_argument("--maxiter", type=int, default=200)
